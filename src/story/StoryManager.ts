@@ -1,8 +1,10 @@
 import { STORY_DECK } from './deck';
+import { CARD_DIALOGUES } from './dialogues';
 import { ENDINGS, resolveEnding } from './endings';
 import type {
   CoreStats,
   CutsceneId,
+  DialogueBeat,
   EndingDefinition,
   GameStoryState,
   NpcId,
@@ -11,7 +13,14 @@ import type {
   StoryChoice,
 } from './types';
 
-export type GamePhase = 'voting' | 'outcome' | 'cutscene' | 'chapter_recap' | 'ending';
+export type GamePhase =
+  | 'scene_intro'
+  | 'voting'
+  | 'outcome'
+  | 'scene_aftermath'
+  | 'cutscene'
+  | 'chapter_recap'
+  | 'ending';
 
 export interface VoteTally {
   leftPoints: number;
@@ -84,6 +93,7 @@ function saveUnlockedEndings(ids: string[]): void {
 export interface StoryCallbacks {
   onPhaseChange?: (phase: GamePhase) => void;
   onCardChanged?: (card: StoryCard) => void;
+  onDialogueBeat?: (beat: DialogueBeat, index: number, total: number) => void;
   onVoteUpdated?: (side: 'left' | 'right', pointsAdded: number, user: string, isGift: boolean, giftName?: string) => void;
   onChoiceResolved?: (side: 'left' | 'right', choice: StoryChoice) => void;
   onNpcToast?: (note: string) => void;
@@ -92,7 +102,7 @@ export interface StoryCallbacks {
 
 export class StoryManager {
   public state: GameStoryState;
-  public phase: GamePhase = 'voting';
+  public phase: GamePhase = 'scene_intro';
   public currentCard: StoryCard;
   public lastOutcomeText = '';
   public lastWinningSide: 'left' | 'right' = 'left';
@@ -100,6 +110,10 @@ export class StoryManager {
   public activeEnding: EndingDefinition | null = null;
   public recapTitle = '';
   public recapLines: string[] = [];
+
+  public activeDialogueQueue: DialogueBeat[] = [];
+  public dialogueIndex = 0;
+  public currentDialogueBeat: DialogueBeat | null = null;
 
   public vote: VoteTally = {
     leftPoints: 0,
@@ -124,6 +138,7 @@ export class StoryManager {
     this.callbacks = callbacks;
     this.state = this.createFreshState();
     this.currentCard = this.pickNextCard();
+    this.beginIntroDialogue();
   }
 
   private createFreshState(): GameStoryState {
@@ -165,7 +180,65 @@ export class StoryManager {
     this.sectionChatVote.clear();
     this.giftStreakCount.clear();
     this.currentCard = this.pickNextCard();
-    this.startVotingPhase();
+    this.beginIntroDialogue();
+  }
+
+  private computeBeatDuration(beat: DialogueBeat): number {
+    if (beat.durationSec) return beat.durationSec;
+    return Math.max(3.2, Math.min(5.6, 1.8 + beat.line.length * 0.036));
+  }
+
+  private beginIntroDialogue(): void {
+    const script = CARD_DIALOGUES[this.currentCard.id];
+    const introBeats = script?.intro ?? [];
+    this.callbacks.onCardChanged?.(this.currentCard);
+    if (introBeats.length === 0) {
+      this.startVotingPhase();
+      return;
+    }
+    this.activeDialogueQueue = introBeats;
+    this.dialogueIndex = 0;
+    this.phase = 'scene_intro';
+    this.activateCurrentBeat();
+    this.callbacks.onPhaseChange?.('scene_intro');
+  }
+
+  private beginAftermathDialogue(side: 'left' | 'right'): void {
+    const script = CARD_DIALOGUES[this.currentCard.id];
+    const beats = side === 'left' ? script?.afterLeft : script?.afterRight;
+    if (!beats || beats.length === 0) {
+      this.advanceAfterAftermath();
+      return;
+    }
+    this.activeDialogueQueue = beats;
+    this.dialogueIndex = 0;
+    this.phase = 'scene_aftermath';
+    this.activateCurrentBeat();
+    this.callbacks.onPhaseChange?.('scene_aftermath');
+  }
+
+  private activateCurrentBeat(): void {
+    const beat = this.activeDialogueQueue[this.dialogueIndex] ?? null;
+    this.currentDialogueBeat = beat;
+    if (beat) {
+      this.phaseTimerSec = this.computeBeatDuration(beat);
+      this.callbacks.onDialogueBeat?.(beat, this.dialogueIndex, this.activeDialogueQueue.length);
+    }
+  }
+
+  private advanceDialogueBeat(): void {
+    this.dialogueIndex += 1;
+    if (this.dialogueIndex < this.activeDialogueQueue.length) {
+      this.activateCurrentBeat();
+      return;
+    }
+    this.currentDialogueBeat = null;
+    this.activeDialogueQueue = [];
+    if (this.phase === 'scene_intro') {
+      this.startVotingPhase();
+    } else if (this.phase === 'scene_aftermath') {
+      this.advanceAfterAftermath();
+    }
   }
 
   public setVoteDuration(seconds: number): void {
@@ -280,7 +353,12 @@ export class StoryManager {
   }
 
   public update(dt: number): void {
-    if (this.phase === 'voting') {
+    if (this.phase === 'scene_intro' || this.phase === 'scene_aftermath') {
+      this.phaseTimerSec -= dt;
+      if (this.phaseTimerSec <= 0) {
+        this.advanceDialogueBeat();
+      }
+    } else if (this.phase === 'voting') {
       this.vote.timeRemainingSec = Math.max(0, this.vote.timeRemainingSec - dt);
       if (this.vote.timeRemainingSec <= 0) {
         this.resolveCurrentVote();
@@ -304,10 +382,21 @@ export class StoryManager {
   }
 
   public forceResolveNow(forcedSide?: 'left' | 'right'): void {
-    if (this.phase === 'voting') {
+    if (this.phase === 'scene_intro') {
+      if (forcedSide) {
+        this.currentDialogueBeat = null;
+        this.activeDialogueQueue = [];
+        this.startVotingPhase();
+        this.resolveCurrentVote(forcedSide);
+      } else {
+        this.advanceDialogueBeat();
+      }
+    } else if (this.phase === 'voting') {
       this.resolveCurrentVote(forcedSide);
     } else if (this.phase === 'outcome') {
       this.advanceAfterOutcome();
+    } else if (this.phase === 'scene_aftermath') {
+      this.advanceDialogueBeat();
     } else if (this.phase === 'cutscene') {
       this.advanceAfterCutscene();
     } else if (this.phase === 'chapter_recap') {
@@ -405,11 +494,15 @@ export class StoryManager {
     this.callbacks.onChoiceResolved?.(winner, choice);
 
     this.phase = 'outcome';
-    this.phaseTimerSec = 3.2;
+    this.phaseTimerSec = 2.6;
     this.callbacks.onPhaseChange?.('outcome');
   }
 
   private advanceAfterOutcome(): void {
+    this.beginAftermathDialogue(this.lastWinningSide);
+  }
+
+  private advanceAfterAftermath(): void {
     if (this.pendingCutsceneAfterOutcome) {
       this.activeCutscene = this.pendingCutsceneAfterOutcome;
       this.pendingCutsceneAfterOutcome = null;
@@ -479,7 +572,7 @@ export class StoryManager {
     this.currentCard = this.pickNextCard();
     this.state.location = this.currentCard.location;
     this.state.timeOfDay = this.currentCard.timeOfDay;
-    this.startVotingPhase();
+    this.beginIntroDialogue();
   }
 
   private startVotingPhase(): void {
@@ -490,7 +583,6 @@ export class StoryManager {
     this.vote.leftVoters = 0;
     this.vote.rightVoters = 0;
     this.vote.timeRemainingSec = this.vote.voteDurationSec;
-    this.callbacks.onCardChanged?.(this.currentCard);
     this.callbacks.onPhaseChange?.('voting');
   }
 

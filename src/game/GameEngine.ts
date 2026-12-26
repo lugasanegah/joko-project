@@ -134,13 +134,15 @@ export class GameEngine {
 
     this.story = new StoryManager({
       onPhaseChange: (phase) => {
-        this.flashAlpha = phase === 'cutscene' || phase === 'ending' ? 0.85 : 0.3;
+        this.flashAlpha = phase === 'cutscene' || phase === 'ending' ? 0.85 : 0.25;
         if (phase === 'cutscene') {
           this.typewriterChars = 0;
           this.lastBlipChar = 0;
           this.shakeTime = 0.35;
           this.shakeIntensity = 14;
           this.sound.playPlotTwistDung();
+        } else if (phase === 'scene_intro' || phase === 'scene_aftermath') {
+          this.syncBgmToStory();
         } else if (phase === 'voting') {
           this.lastUrgentSec = -1;
           this.sound.playCardSwipe();
@@ -150,6 +152,17 @@ export class GameEngine {
             this.story.activeEnding?.category === 'rahasia' ||
             this.story.activeEnding?.rarity === 'epic';
           this.sound.playEndingFanfare(Boolean(isGood));
+        }
+        this.onStateRenderHook?.();
+      },
+      onDialogueBeat: (beat) => {
+        this.typewriterChars = 0;
+        this.lastBlipChar = 0;
+        if (beat.heroPose) {
+          this.setHeroPose(beat.heroPose, 3.5);
+        }
+        if (beat.isWhisper) {
+          this.sound.playNpcNotice();
         }
         this.onStateRenderHook?.();
       },
@@ -430,6 +443,17 @@ export class GameEngine {
         this.lastBlipChar = idx;
         this.sound.playVoiceBlip(this.story.currentCard.speakerId);
       }
+    } else if (
+      (this.story.phase === 'scene_intro' || this.story.phase === 'scene_aftermath') &&
+      this.story.currentDialogueBeat
+    ) {
+      this.typewriterChars += dt * 46;
+      const idx = Math.floor(this.typewriterChars);
+      const beat = this.story.currentDialogueBeat;
+      if (idx > this.lastBlipChar && idx <= beat.line.length && idx % 3 === 0) {
+        this.lastBlipChar = idx;
+        this.sound.playVoiceBlip(beat.speakerId);
+      }
     }
 
     if (this.poseTimer > 0) {
@@ -627,7 +651,11 @@ export class GameEngine {
       ctx.fillRect(0, 0, width, height);
     }
 
-    const speakerId = this.story.currentCard.speakerId;
+    const activeBeatSpeaker = this.story.currentDialogueBeat?.speakerId;
+    const speakerId =
+      activeBeatSpeaker && activeBeatSpeaker !== 'joko' && activeBeatSpeaker !== 'narrator'
+        ? activeBeatSpeaker
+        : this.story.currentCard.speakerId;
     if (speakerId !== 'joko' && speakerId !== 'narrator') {
       const npcImg = this.getReadyImage(`npc-${speakerId}`);
       if (npcImg) {
@@ -701,7 +729,84 @@ export class GameEngine {
 
     // --- PIXEL RPG STORY UI OVERLAY (A Space for the Unbound Aesthetic!) ---
     this.renderTopHudAndObjects(ctx, width);
-    this.renderDialogueAndChoiceCards(ctx, width);
+    if (this.story.phase === 'scene_intro' || this.story.phase === 'scene_aftermath') {
+      this.renderStoryDialogueBox(ctx, width);
+    } else {
+      this.renderDialogueAndChoiceCards(ctx, width);
+    }
+  }
+
+  private renderStoryDialogueBox(ctx: CanvasRenderingContext2D, width: number): void {
+    const beat = this.story.currentDialogueBeat;
+    if (!beat) return;
+    const pad = 48;
+    const boxY = 1130;
+    const boxH = 310;
+
+    // Special stealth/whisper tint if another NPC is scheming behind the scenes!
+    const bgCol = beat.isWhisper ? 'rgba(34, 14, 48, 0.96)' : 'rgba(24, 17, 40, 0.95)';
+    const borderCol = beat.isWhisper ? '#c084fc' : beat.speakerId === 'joko' ? '#ffd166' : '#f4a261';
+    const tabBg = beat.isWhisper ? '#581c87' : beat.speakerId === 'joko' ? '#1d4ed8' : '#7c2d48';
+
+    this.drawPixelCard(ctx, pad, boxY, width - pad * 2, boxH, bgCol, borderCol);
+
+    // Speaker Nameplate Tab
+    const tabW = 560;
+    this.drawPixelCard(ctx, pad + 24, boxY - 34, tabW, 54, tabBg, borderCol);
+    ctx.fillStyle = '#fff7ed';
+    ctx.font = '800 22px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    const prefix = beat.isWhisper ? '👁️ DI BALIK LAYAR • ' : '';
+    ctx.fillText(`${prefix}${beat.speakerName.toUpperCase()} (${beat.speakerRole})`, pad + 44, boxY, tabW - 36);
+
+    // Phase & Beat Progress Pill on Top-Right
+    const phaseTag =
+      this.story.phase === 'scene_intro'
+        ? `CERITA ${this.story.dialogueIndex + 1}/${this.story.activeDialogueQueue.length}`
+        : `REAKSI ${this.story.dialogueIndex + 1}/${this.story.activeDialogueQueue.length}`;
+    this.drawPixelCard(ctx, width - pad - 244, boxY - 34, 220, 54, '#1b1429', borderCol);
+    ctx.fillStyle = '#ffd166';
+    ctx.font = '800 21px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(phaseTag, width - pad - 134, boxY);
+
+    // Typewriter Dialogue Text
+    const shown = beat.line.slice(0, Math.floor(this.typewriterChars));
+    ctx.fillStyle = beat.isWhisper ? '#f3e8ff' : '#fff7ed';
+    ctx.font = beat.isWhisper ? 'italic 600 30px system-ui, sans-serif' : '600 31px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    this.drawWrappedText(ctx, shown, pad + 32, boxY + 68, width - pad * 2 - 64, 44);
+
+    // Blinking Continue / Next Prompt
+    const blink = Math.floor(this.elapsed * 3) % 2 === 0;
+    ctx.fillStyle = blink ? '#ffd166' : 'rgba(255, 209, 102, 0.45)';
+    ctx.font = '800 20px ui-monospace, monospace';
+    ctx.textAlign = 'right';
+    const footerHint =
+      this.story.phase === 'scene_intro' &&
+      this.story.dialogueIndex === this.story.activeDialogueQueue.length - 1
+        ? 'SIAPKAN VOTE "1" ATAU "2" ▶'
+        : 'LANJUT ▶';
+    ctx.fillText(footerHint, width - pad - 30, boxY + boxH - 26);
+
+    // Consequence Toast right below Dialogue Box during Aftermath!
+    if (this.activeToastTimer > 0 && this.activeToast) {
+      this.drawPixelCard(
+        ctx,
+        pad + 12,
+        boxY + boxH + 24,
+        width - pad * 2 - 24,
+        62,
+        'rgba(20, 15, 32, 0.94)',
+        '#c084fc',
+        '#3b0764',
+        '#e9d5ff',
+      );
+      ctx.fillStyle = '#f3e8ff';
+      ctx.font = '700 21px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(this.activeToast, width / 2, boxY + boxH + 63, width - pad * 2 - 72);
+    }
   }
 
   private renderTopHudAndObjects(ctx: CanvasRenderingContext2D, width: number): void {
@@ -1063,7 +1168,7 @@ export class GameEngine {
 
   private renderFlippedWinningTarot(ctx: CanvasRenderingContext2D, width: number): void {
     // Smooth 3D flip animation over first 0.55s of outcome phase!
-    const elapsedOutcome = Math.max(0, 3.2 - this.story.phaseTimerSec);
+    const elapsedOutcome = Math.max(0, 2.6 - this.story.phaseTimerSec);
     const flipT = Math.min(1, elapsedOutcome / 0.55);
     const scaleX = Math.max(0.06, Math.abs(Math.cos((1 - flipT) * Math.PI)));
     const isFrontRevealed = flipT >= 0.5;

@@ -178,6 +178,24 @@ export interface StoryChoice {
   heroPoseAfter: 'idle' | 'walk' | 'cheer' | 'shock';
 }
 
+export interface DialogueBeat {
+  speakerId: NpcId | 'joko' | 'narrator';
+  speakerName: string;
+  speakerRole: string;
+  line: string;
+  heroPose?: 'idle' | 'walk' | 'cheer' | 'shock';
+  /** True for secret behind-the-scenes whispers from another NPC (e.g. "Dari balik tiang listrik...") */
+  isWhisper?: boolean;
+  /** Optional override duration in seconds (auto-calculated from length if omitted) */
+  durationSec?: number;
+}
+
+export interface CardDialogueScript {
+  intro: DialogueBeat[];
+  afterLeft: DialogueBeat[];
+  afterRight: DialogueBeat[];
+}
+
 export interface StoryCard {
   id: string;
   act: 1 | 2 | 3 | 4 | 5 | 6;
