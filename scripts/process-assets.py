@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
+from __future__ import annotations
 """
-Auto-processor for ChatGPT / Image-Gen HD Pixel Art asset sheets.
-Drop generated sheets into `raw-assets/` using the filenames in `docs/ASSET_PROMPTS_BATCH.md`,
-then run:
-    python3 scripts/process-assets.py
+Plug-and-play asset processor for "Joko: Sang Petani Solo".
+Drop ANY downloaded ChatGPT images (.png, .webp, .jpg, .jpeg) into `raw-assets/`
+using the filenames from `docs/CHATGPT_ONE_COMMAND_PROMPT.md`, then run:
 
-Outputs crisp chroma-keyed transparent PNGs directly into `public/assets/hd-pixel/`.
+    npm run assets
+
+What it does automatically:
+- 2x2 Hero Sheets (#1-#4): slices 4 poses + chroma-keys pure green (#00FF00) -> transparent PNGs
+- 2x2 NPC Sheets (#5-#8): slices 16 NPCs + chroma-keys pure magenta (#FF00FF) -> transparent PNGs
+- 4x2 Item Sheet (#27): slices 8 Pusaka icons + chroma-keys pure magenta (#FF00FF) -> transparent PNGs
+- Backgrounds (#9-#15) & Cutscenes (#16-#26): converts .png/.webp/.jpg -> optimized .jpg in public/assets/hd-pixel/
 """
 
-import os
 from pathlib import Path
 from PIL import Image
 
@@ -16,25 +21,22 @@ ROOT = Path(__file__).resolve().parent.parent
 RAW_DIR = ROOT / "raw-assets"
 OUT_DIR = ROOT / "public" / "assets" / "hd-pixel"
 
-# 2x2 Hero Evolution Sheets (Green Chroma #00FF00)
 HERO_SHEETS = {
-    "joko-pengusaha-sheet.png": ["joko-pengusaha-idle", "joko-pengusaha-walk", "joko-pengusaha-cheer", "joko-pengusaha-shock"],
-    "joko-pejabat-sheet.png": ["joko-pejabat-idle", "joko-pejabat-walk", "joko-pejabat-cheer", "joko-pejabat-shock"],
-    "joko-presiden-sheet.png": ["joko-presiden-idle", "joko-presiden-walk", "joko-presiden-cheer", "joko-presiden-shock"],
-    "joko-tangan-besi-sheet.png": ["joko-tangan-besi-idle", "joko-tangan-besi-walk", "joko-tangan-besi-cheer", "joko-tangan-besi-shock"],
+    "joko-pengusaha-sheet": ["joko-pengusaha-idle", "joko-pengusaha-walk", "joko-pengusaha-cheer", "joko-pengusaha-shock"],
+    "joko-pejabat-sheet": ["joko-pejabat-idle", "joko-pejabat-walk", "joko-pejabat-cheer", "joko-pejabat-shock"],
+    "joko-presiden-sheet": ["joko-presiden-idle", "joko-presiden-walk", "joko-presiden-cheer", "joko-presiden-shock"],
+    "joko-tangan-besi-sheet": ["joko-tangan-besi-idle", "joko-tangan-besi-walk", "joko-tangan-besi-cheer", "joko-tangan-besi-shock"],
 }
 
-# 2x2 NPC Sheets (Magenta Chroma #FF00FF)
 NPC_SHEETS = {
-    "npc-sheet-1-solo.png": ["npc-laras", "npc-darmo", "npc-darmi", "npc-dika"],
-    "npc-sheet-2-power.png": ["npc-hendra", "npc-sari", "npc-retno", "npc-slamet"],
-    "npc-sheet-3-street.png": ["npc-jago", "npc-karto", "npc-raka", "npc-netizen"],
-    "npc-sheet-4-world.png": ["npc-trump", "npc-xi", "npc-putin", "npc-mpus-mayor"],
+    "npc-sheet-1-solo": ["npc-laras", "npc-darmo", "npc-darmi", "npc-dika"],
+    "npc-sheet-2-power": ["npc-hendra", "npc-sari", "npc-retno", "npc-slamet"],
+    "npc-sheet-3-street": ["npc-jago", "npc-karto", "npc-raka", "npc-netizen"],
+    "npc-sheet-4-world": ["npc-trump", "npc-xi", "npc-putin", "npc-mpus-mayor"],
 }
 
-# 4x2 Key Object Icons Sheet (Magenta Chroma #FF00FF)
 ITEM_SHEET = (
-    "items-pusaka-sheet.png",
+    "items-pusaka-sheet",
     [
         "item-selendang_laras",
         "item-buku_bapak",
@@ -47,6 +49,38 @@ ITEM_SHEET = (
     ],
 )
 
+SINGLE_JPGS = [
+    # 7 Backgrounds (#9-#15)
+    "bg-kampung-tetangga",
+    "bg-pasar-solo",
+    "bg-sekolah-desa",
+    "bg-kantor-pemda",
+    "bg-kota-bisnis",
+    "bg-gedung-parlemen",
+    "bg-istana-merdeka",
+    # 11 Cutscenes (#16-#26)
+    "cs01-laras-senja",
+    "cs03-preman-pasar",
+    "cs04-nikah-laras",
+    "cs05-hadiah-dika",
+    "cs06-deal-hendra",
+    "cs07-tragedi-laras",
+    "cs08-joko-bangkit",
+    "cs09-skandal-kpk",
+    "cs10-debat-nasional",
+    "cs11-kudeta-malam",
+    "cs12-ending-epic",
+]
+
+
+def find_source(stem: str) -> Path | None:
+    for folder in (RAW_DIR, OUT_DIR):
+        for ext in (".png", ".webp", ".jpg", ".jpeg"):
+            candidate = folder / f"{stem}{ext}"
+            if candidate.exists():
+                return candidate
+    return None
+
 
 def chroma_key_green(img: Image.Image) -> Image.Image:
     rgba = img.convert("RGBA")
@@ -54,7 +88,7 @@ def chroma_key_green(img: Image.Image) -> Image.Image:
     w, h = rgba.size
     for y in range(h):
         for x in range(w):
-            r, g, b, a = px[x, y]
+            r, g, b, _ = px[x, y]
             g_dom = g - max(r, b)
             if g > 120 and g_dom > 55:
                 px[x, y] = (0, 0, 0, 0)
@@ -71,7 +105,7 @@ def chroma_key_magenta(img: Image.Image) -> Image.Image:
     w, h = rgba.size
     for y in range(h):
         for x in range(w):
-            r, g, b, a = px[x, y]
+            r, g, b, _ = px[x, y]
             m_dom = min(r, b) - g
             if r > 140 and b > 140 and m_dom > 45:
                 px[x, y] = (0, 0, 0, 0)
@@ -87,7 +121,6 @@ def slice_grid(src: Path, names: list[str], cols: int, rows: int, key_mode: str)
     w, h = img.size
     cw, ch = w // cols, h // rows
     key_fn = chroma_key_green if key_mode == "green" else chroma_key_magenta
-
     idx = 0
     for row in range(rows):
         for col in range(cols):
@@ -97,7 +130,7 @@ def slice_grid(src: Path, names: list[str], cols: int, rows: int, key_mode: str)
             cleaned = key_fn(crop)
             out_path = OUT_DIR / f"{names[idx]}.png"
             cleaned.save(out_path)
-            print(f"  [OK] {out_path.relative_to(ROOT)} ({cleaned.size[0]}x{cleaned.size[1]})")
+            print(f"  [SPRITE] {out_path.name} ({cleaned.size[0]}x{cleaned.size[1]})")
             idx += 1
 
 
@@ -106,50 +139,40 @@ def main() -> None:
     RAW_DIR.mkdir(parents=True, exist_ok=True)
 
     processed = 0
-    for fname, names in HERO_SHEETS.items():
-        src = RAW_DIR / fname
-        if not src.exists():
-            # Also accept .jpg/.webp
-            for ext in (".jpg", ".jpeg", ".webp"):
-                alt = src.with_suffix(ext)
-                if alt.exists():
-                    src = alt
-                    break
-        if src.exists():
-            print(f"Processing Hero Sheet: {src.name}")
+    for stem, names in HERO_SHEETS.items():
+        src = find_source(stem)
+        if src:
+            print(f"Hero Sheet: {src.name}")
             slice_grid(src, names, 2, 2, "green")
             processed += 1
 
-    for fname, names in NPC_SHEETS.items():
-        src = RAW_DIR / fname
-        if not src.exists():
-            for ext in (".jpg", ".jpeg", ".webp"):
-                alt = src.with_suffix(ext)
-                if alt.exists():
-                    src = alt
-                    break
-        if src.exists():
-            print(f"Processing NPC Sheet: {src.name}")
+    for stem, names in NPC_SHEETS.items():
+        src = find_source(stem)
+        if src:
+            print(f"NPC Sheet: {src.name}")
             slice_grid(src, names, 2, 2, "magenta")
             processed += 1
 
-    item_fname, item_names = ITEM_SHEET
-    item_src = RAW_DIR / item_fname
-    if not item_src.exists():
-        for ext in (".jpg", ".jpeg", ".webp"):
-            alt = item_src.with_suffix(ext)
-            if alt.exists():
-                item_src = alt
-                break
-    if item_src.exists():
-        print(f"Processing Item Sheet: {item_src.name}")
+    item_stem, item_names = ITEM_SHEET
+    item_src = find_source(item_stem)
+    if item_src:
+        print(f"Item Sheet: {item_src.name}")
         slice_grid(item_src, item_names, 4, 2, "magenta")
         processed += 1
 
+    for stem in SINGLE_JPGS:
+        src = find_source(stem)
+        if src:
+            out_path = OUT_DIR / f"{stem}.jpg"
+            if src.resolve() != out_path.resolve():
+                Image.open(src).convert("RGB").save(out_path, quality=92)
+                print(f"  [BG/CS]  {out_path.name} (from {src.name})")
+                processed += 1
+
     if processed == 0:
-        print(f"Belum ada sheet di {RAW_DIR}. Simpan hasil ChatGPT ke raw-assets/ sesuai docs/ASSET_PROMPTS_BATCH.md lalu jalankan script ini lagi.")
+        print("Belum ada aset baru di raw-assets/. Simpan hasil ChatGPT ke raw-assets/ lalu jalankan `npm run assets`.")
     else:
-        print(f"\nSelesai! {processed} sheet berhasil dipotong & dibersihkan ke public/assets/hd-pixel/.")
+        print(f"\nBerhasil memproses {processed} paket aset! Refresh http://localhost:5173 untuk langsung melihatnya di game.")
 
 
 if __name__ == "__main__":

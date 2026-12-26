@@ -1,6 +1,6 @@
 import { SoundEngine, type BgmTrack } from '../audio/SoundEngine';
 import { StoryManager } from '../story/StoryManager';
-import { KEY_OBJECTS, type KeyObjectId, type LocationId, type StoryChoice, type TimeOfDay } from '../story/types';
+import { KEY_OBJECTS, type CutsceneId, type KeyObjectId, type LocationId, type NpcId, type StoryChoice, type TimeOfDay } from '../story/types';
 import type { ChatEventPayload, GiftEventPayload, LikeEventPayload } from '../types';
 
 export type HeroPose = 'idle' | 'walk' | 'cheer' | 'shock';
@@ -49,6 +49,31 @@ const LOCATION_LABELS: Record<LocationId, string> = {
   kota_bisnis: 'JAKARTA BISNIS',
   gedung_parlemen: 'PARLEMEN / TV',
   istana_merdeka: 'ISTANA MERDEKA',
+};
+
+const CUTSCENE_FILES: Record<CutsceneId, string> = {
+  cs01_laras_senja: 'cs01-laras-senja.jpg',
+  cs02_betrayal_darmo: 'cutscene-betrayal.jpg',
+  cs03_preman_pasar: 'cs03-preman-pasar.jpg',
+  cs04_nikah_laras: 'cs04-nikah-laras.jpg',
+  cs05_hadiah_dika: 'cs05-hadiah-dika.jpg',
+  cs06_deal_hendra: 'cs06-deal-hendra.jpg',
+  cs07_tragedi_laras: 'cs07-tragedi-laras.jpg',
+  cs08_joko_bangkit: 'cs08-joko-bangkit.jpg',
+  cs09_skandal_kpk: 'cs09-skandal-kpk.jpg',
+  cs10_debat_nasional: 'cs10-debat-nasional.jpg',
+  cs11_kudeta_malam: 'cs11-kudeta-malam.jpg',
+  cs12_ending_epic: 'cs12-ending-epic.jpg',
+};
+
+const LOCATION_BG_FILES: Partial<Record<LocationId, string>> = {
+  kampung_tetangga: 'bg-kampung-tetangga.jpg',
+  pasar_solo: 'bg-pasar-solo.jpg',
+  sekolah_desa: 'bg-sekolah-desa.jpg',
+  kantor_pemda: 'bg-kantor-pemda.jpg',
+  kota_bisnis: 'bg-kota-bisnis.jpg',
+  gedung_parlemen: 'bg-gedung-parlemen.jpg',
+  istana_merdeka: 'bg-istana-merdeka.jpg',
 };
 
 const CAREER_LABELS: Record<string, string> = {
@@ -200,11 +225,66 @@ export class GameEngine {
       bagasCheer: '/assets/hd-pixel/bagas-cheer.png',
       bagasShock: '/assets/hd-pixel/bagas-shock.png',
     };
+
+    for (const career of ['pengusaha', 'pejabat', 'presiden', 'tangan-besi']) {
+      for (const pose of ['idle', 'walk', 'cheer', 'shock']) {
+        manifest[`joko-${career}-${pose}`] = `/assets/hd-pixel/joko-${career}-${pose}.png`;
+      }
+    }
+
+    const npcIds: NpcId[] = [
+      'laras', 'darmo', 'hendra', 'sari', 'retno', 'karto', 'jago',
+      'slamet', 'darmi', 'dika', 'raka', 'netizen', 'trump', 'xi', 'putin',
+    ];
+    for (const id of npcIds) {
+      manifest[`npc-${id}`] = `/assets/hd-pixel/npc-${id}.png`;
+    }
+
+    for (const [locId, fname] of Object.entries(LOCATION_BG_FILES)) {
+      manifest[`bg-${locId}`] = `/assets/hd-pixel/${fname}`;
+    }
+
+    for (const [csId, fname] of Object.entries(CUTSCENE_FILES)) {
+      manifest[`cs-${csId}`] = `/assets/hd-pixel/${fname}`;
+    }
+
+    for (const itemId of Object.keys(KEY_OBJECTS)) {
+      manifest[`item-${itemId}`] = `/assets/hd-pixel/item-${itemId}.png`;
+    }
+
     for (const [key, src] of Object.entries(manifest)) {
       const img = new Image();
       img.src = src;
       this.images[key] = img;
     }
+  }
+
+  private getReadyImage(key: string): HTMLImageElement | null {
+    const img = this.images[key];
+    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  }
+
+  private getHeroSprite(pose: HeroPose): HTMLImageElement | null {
+    const career = this.story.state.career;
+    const careerKey =
+      career === 'tangan_besi'
+        ? 'tangan-besi'
+        : career === 'pengusaha' || career === 'pejabat' || career === 'presiden'
+          ? career
+          : null;
+    if (careerKey) {
+      const evolved = this.getReadyImage(`joko-${careerKey}-${pose}`);
+      if (evolved) return evolved;
+    }
+    const fallbackKey =
+      pose === 'walk'
+        ? 'bagasWalk'
+        : pose === 'cheer'
+          ? 'bagasCheer'
+          : pose === 'shock'
+            ? 'bagasShock'
+            : 'bagasIdle';
+    return this.getReadyImage(fallbackKey);
   }
 
   private initAmbientEffects(): void {
@@ -506,47 +586,62 @@ export class GameEngine {
     ctx.fillStyle = '#181024';
     ctx.fillRect(0, 0, width, height);
 
-    // LAYER 1 (0.18x): Far Sky + Clouds + Mount Lawu
-    if (farSky?.complete && farSky.naturalWidth > 0) {
-      const farH = height * 0.56;
-      const farW = (farSky.naturalWidth / farSky.naturalHeight) * farH;
-      const farX = (width - farW) * 0.5 + 60 - px * 88;
-      ctx.drawImage(farSky, farX, 30, farW, farH);
+    const customLocBg = this.getReadyImage(`bg-${this.story.state.location}`);
+    if (customLocBg) {
+      const drawW = width + 180;
+      const drawH = (customLocBg.naturalHeight / customLocBg.naturalWidth) * drawW;
+      const drawX = (width - drawW) * 0.5 - px * 90;
+      const drawY = Math.min(0, height - drawH - 120);
+      ctx.drawImage(customLocBg, drawX, drawY, drawW, drawH);
+    } else {
+      if (farSky?.complete && farSky.naturalWidth > 0) {
+        const farH = height * 0.56;
+        const farW = (farSky.naturalWidth / farSky.naturalHeight) * farH;
+        const farX = (width - farW) * 0.5 + 60 - px * 88;
+        ctx.drawImage(farSky, farX, 30, farW, farH);
+      }
+
+      let midW = width + 180;
+      let midH = height;
+      let midX = -90;
+      let midY = 0;
+      if (midVillage?.complete && midVillage.naturalWidth > 0) {
+        midW = width + 180;
+        midH = (midVillage.naturalHeight / midVillage.naturalWidth) * midW;
+        midX = (width - midW) * 0.5 - px * 110;
+        midY = height - midH - 210;
+        ctx.drawImage(midVillage, midX, midY, midW, midH);
+      }
+
+      const glowPulse = 0.25 + Math.sin(this.elapsed * 5.2) * 0.06;
+      const lx = midX + midW * 0.69;
+      const ly = midY + midH * 0.61;
+      const lanternGrad = ctx.createRadialGradient(lx, ly, 12, lx, ly, 210);
+      lanternGrad.addColorStop(0, `rgba(255, 200, 90, ${glowPulse})`);
+      lanternGrad.addColorStop(1, 'rgba(255, 160, 40, 0)');
+      ctx.fillStyle = lanternGrad;
+      ctx.fillRect(0, 0, width, height);
     }
 
-    // LAYER 2 (0.55x): Midground Village shifted upward so Joko stands 100% unobstructed above Dialogue Card!
-    let midW = width + 180;
-    let midH = height;
-    let midX = -90;
-    let midY = 0;
-    if (midVillage?.complete && midVillage.naturalWidth > 0) {
-      midW = width + 180;
-      midH = (midVillage.naturalHeight / midVillage.naturalWidth) * midW;
-      midX = (width - midW) * 0.5 - px * 110;
-      midY = height - midH - 210;
-      ctx.drawImage(midVillage, midX, midY, midW, midH);
+    const speakerId = this.story.currentCard.speakerId;
+    if (speakerId !== 'joko' && speakerId !== 'narrator') {
+      const npcImg = this.getReadyImage(`npc-${speakerId}`);
+      if (npcImg) {
+        const npcX = 760 - px * 135;
+        const npcFootY = 976;
+        const npcBob = Math.sin(this.elapsed * 4.2 + 1.1) * 5;
+        ctx.fillStyle = 'rgba(20, 12, 28, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(npcX, npcFootY, 72, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const nh = 325;
+        const nw = (npcImg.naturalWidth / npcImg.naturalHeight) * nh;
+        ctx.drawImage(npcImg, npcX - nw / 2, npcFootY - nh - npcBob, nw, nh);
+      }
     }
 
-    // Warm Joglo Lantern Flicker Glow
-    const glowPulse = 0.25 + Math.sin(this.elapsed * 5.2) * 0.06;
-    const lx = midX + midW * 0.69;
-    const ly = midY + midH * 0.61;
-    const lanternGrad = ctx.createRadialGradient(lx, ly, 12, lx, ly, 210);
-    lanternGrad.addColorStop(0, `rgba(255, 200, 90, ${glowPulse})`);
-    lanternGrad.addColorStop(1, 'rgba(255, 160, 40, 0)');
-    ctx.fillStyle = lanternGrad;
-    ctx.fillRect(0, 0, width, height);
-
-    // LAYER 3 (1.0x): Animated Joko HD Pixel Sprite standing clearly in the open middle window!
-    const spriteKey =
-      this.heroPose === 'walk'
-        ? 'bagasWalk'
-        : this.heroPose === 'cheer'
-          ? 'bagasCheer'
-          : this.heroPose === 'shock'
-            ? 'bagasShock'
-            : 'bagasIdle';
-    const sprite = this.images[spriteKey];
+    const sprite = this.getHeroSprite(this.heroPose);
     const heroDrawX = this.heroX - px * 145;
     const footY = 980;
     const bob =
@@ -563,7 +658,7 @@ export class GameEngine {
     ctx.ellipse(heroDrawX, footY, 78, 20, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (sprite?.complete && sprite.naturalWidth > 0) {
+    if (sprite) {
       const targetH = 335;
       const targetW = (sprite.naturalWidth / sprite.naturalHeight) * targetH;
       const stretchX = 1 + Math.sin(this.elapsed * 6) * 0.015;
@@ -677,10 +772,19 @@ export class GameEngine {
       ctx.lineWidth = 3;
       ctx.strokeRect(ix, 320, slotW, 42);
 
-      ctx.fillStyle = owned ? '#fff7ed' : '#64748b';
-      ctx.font = '700 17px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(owned ? meta.shortName : '???', ix + slotW / 2, 347);
+      const itemIcon = owned ? this.getReadyImage(`item-${id}`) : null;
+      if (itemIcon) {
+        ctx.drawImage(itemIcon, ix + 6, 325, 32, 32);
+        ctx.fillStyle = '#fff7ed';
+        ctx.font = '700 15px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(meta.shortName, ix + 42, 347, slotW - 46);
+      } else {
+        ctx.fillStyle = owned ? '#fff7ed' : '#64748b';
+        ctx.font = '700 17px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(owned ? meta.shortName : '???', ix + slotW / 2, 347);
+      }
       ix += slotW + 9;
     }
 
@@ -867,9 +971,9 @@ export class GameEngine {
   }
 
   private renderCutscene1on1(ctx: CanvasRenderingContext2D, width: number, height: number): void {
-    const cs = this.images.cutsceneBetrayal;
     const active = this.story.activeCutscene;
     if (!active) return;
+    const cs = this.getReadyImage(`cs-${active.cutsceneId}`) ?? this.getReadyImage('cutsceneBetrayal');
 
     const zoom = 1.06 + Math.sin(this.elapsed * 0.6) * 0.025;
     const panX = -this.parallaxX * 36;
@@ -939,7 +1043,7 @@ export class GameEngine {
     const ending = this.story.activeEnding;
     if (!ending) return;
 
-    const cs = this.images.cutsceneBetrayal;
+    const cs = this.getReadyImage(`cs-${ending.cutsceneId}`) ?? this.getReadyImage('cutsceneBetrayal');
     if (cs?.complete && cs.naturalWidth > 0) {
       const scale = Math.max(width / cs.naturalWidth, height / cs.naturalHeight);
       ctx.drawImage(cs, (width - cs.naturalWidth * scale) / 2, 0, cs.naturalWidth * scale, cs.naturalHeight * scale);
