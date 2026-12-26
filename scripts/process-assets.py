@@ -49,6 +49,8 @@ ITEM_SHEET = (
     ],
 )
 
+TAROT_SHEET = ("tarot-card-backs", ["tarot-back-left", "tarot-back-right"])
+
 SINGLE_JPGS = [
     # 7 Backgrounds (#9-#15)
     "bg-kampung-tetangga",
@@ -158,6 +160,13 @@ def main() -> None:
     if item_src:
         print(f"Item Sheet: {item_src.name}")
         slice_grid(item_src, item_names, 4, 2, "magenta")
+        processed += 1
+
+    tarot_stem, tarot_names = TAROT_SHEET
+    tarot_src = find_source(tarot_stem)
+    if tarot_src:
+        print(f"Tarot Card Backs: {tarot_src.name}")
+        slice_grid(tarot_src, tarot_names, 2, 1, "magenta")
         processed += 1
 
     for stem in SINGLE_JPGS:

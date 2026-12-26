@@ -252,6 +252,10 @@ export class GameEngine {
       manifest[`item-${itemId}`] = `/assets/hd-pixel/item-${itemId}.png`;
     }
 
+    // Auto-discover optional custom Pixel Tarot Card Backs (#28)
+    manifest.tarotBackLeft = '/assets/hd-pixel/tarot-back-left.png';
+    manifest.tarotBackRight = '/assets/hd-pixel/tarot-back-right.png';
+
     for (const [key, src] of Object.entries(manifest)) {
       const img = new Image();
       img.src = src;
@@ -800,174 +804,324 @@ export class GameEngine {
   }
 
   private renderDialogueAndChoiceCards(ctx: CanvasRenderingContext2D, width: number): void {
-    const pad = 48;
+    const pad = 44;
     const card = this.story.currentCard;
     const vote = this.story.vote;
     const totalPts = vote.leftPoints + vote.rightPoints;
     const leftPct = totalPts > 0 ? Math.round((vote.leftPoints / totalPts) * 100) : 50;
     const rightPct = totalPts > 0 ? 100 - leftPct : 50;
 
-    // 1. Dialogue Story Card (y=1024..1242)
-    this.drawPixelCard(ctx, pad, 1024, width - pad * 2, 218, 'rgba(27, 20, 44, 0.95)', '#ffd166');
+    // Dramatic dark veil so the 2 Giant Pixel Tarot Cards pop over the 2.5D scene!
+    ctx.fillStyle = this.story.phase === 'outcome' ? 'rgba(14, 9, 24, 0.72)' : 'rgba(14, 9, 24, 0.56)';
+    ctx.fillRect(0, 385, width, 1535);
 
-    // Speaker Name Tab
-    this.drawPixelCard(ctx, pad + 24, 988, 500, 52, '#7c2d48', '#ffd166');
+    // 1. Compact Dilemma Header Banner right above the 2 Tarot Cards (y=462..648)
+    this.drawPixelCard(ctx, pad, 462, width - pad * 2, 184, 'rgba(27, 20, 44, 0.96)', '#ffd166');
+    this.drawPixelCard(ctx, pad + 22, 434, 510, 46, '#7c2d48', '#ffd166');
     ctx.fillStyle = '#fff7ed';
-    ctx.font = '800 22px ui-monospace, monospace';
+    ctx.font = '800 21px ui-monospace, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`${card.speakerName.toUpperCase()} • ${card.speakerRole}`, pad + 44, 1021, 460);
+    ctx.fillText(`${card.speakerName.toUpperCase()} • ${card.speakerRole}`, pad + 40, 464, 470);
 
-    // Special Plot Twist / Chaotic Badge
     if (card.isPlotTwist || card.isChaotic) {
       const badgeLabel = card.isPlotTwist ? 'PLOT TWIST!' : 'CHAOTIC!';
       const badgeBg = card.isPlotTwist ? '#b91c1c' : '#7e22ce';
-      this.drawPixelCard(ctx, width - pad - 246, 988, 220, 52, badgeBg, '#ffd166', '#3c2a56');
+      this.drawPixelCard(ctx, width - pad - 242, 434, 218, 46, badgeBg, '#ffd166', '#3c2a56');
       ctx.fillStyle = '#ffd166';
-      ctx.font = '800 22px ui-monospace, monospace';
+      ctx.font = '800 21px ui-monospace, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(badgeLabel, width - pad - 136, 1021);
+      ctx.fillText(badgeLabel, width - pad - 133, 464);
     }
 
-    // Main Prompt or Outcome Text
-    const bodyText =
-      this.story.phase === 'outcome'
-        ? `HASIL PILIHAN ${this.story.lastWinningSide === 'left' ? '1' : '2'}: ${this.story.lastOutcomeText}`
-        : card.prompt;
-
-    ctx.fillStyle = this.story.phase === 'outcome' ? '#fde047' : '#fff7ed';
-    ctx.font = '600 26px system-ui, sans-serif';
+    ctx.fillStyle = '#fff7ed';
+    ctx.font = '600 25px system-ui, sans-serif';
     ctx.textAlign = 'left';
-    this.drawWrappedText(ctx, bodyText, pad + 28, 1076, width - pad * 2 - 56, 36);
+    this.drawWrappedText(ctx, card.prompt, pad + 26, 512, width - pad * 2 - 52, 34);
 
-    // Timer & Voting Formula Footer
+    // Countdown strip
     const secLeft = Math.ceil(vote.timeRemainingSec);
     ctx.fillStyle = secLeft <= 3 && this.story.phase === 'voting' ? '#fb7185' : '#ffd166';
-    ctx.font = '800 21px ui-monospace, monospace';
+    ctx.font = '800 20px ui-monospace, monospace';
     ctx.fillText(
-      this.story.phase === 'voting' ? `WAKTU VOTE: ${String(secLeft).padStart(2, '0')}s` : 'MELANJUTKAN CERITA...',
-      pad + 28,
-      1216,
+      this.story.phase === 'voting'
+        ? `WAKTU VOTE: ${String(secLeft).padStart(2, '0')}s  •  PILIH KARTU TAKDIR!`
+        : `MEMBUKA KARTU TAKDIR ${this.story.lastWinningSide === 'left' ? 'I' : 'II'}...`,
+      pad + 26,
+      628,
     );
-    ctx.fillStyle = '#cbd5e1';
-    ctx.textAlign = 'right';
-    ctx.fillText('CHAT = +1 POIN | 1 KOIN GIFT = +1 POIN', width - pad - 28, 1216);
 
-    // 2. Dual Pixel Choice Cards (y=1262..1616)
-    const gap = 24;
-    const cw = (width - pad * 2 - gap) / 2;
-    const cy = 1262;
-    const ch = 356;
+    // 2. TWO GIANT CLOSED PIXEL TAROT CARDS (Floating + 3D Flip Reveal on Outcome!)
+    if (this.story.phase === 'outcome') {
+      this.renderFlippedWinningTarot(ctx, width);
+    } else {
+      const cardW = 458;
+      const cardH = 740;
+      const floatL = Math.sin(this.elapsed * 2.4) * 10;
+      const floatR = Math.sin(this.elapsed * 2.4 + Math.PI) * 10;
+      const leftWinning = vote.leftPoints > vote.rightPoints;
+      const rightWinning = vote.rightPoints > vote.leftPoints;
 
-    const leftWinning = vote.leftPoints > vote.rightPoints;
-    const rightWinning = vote.rightPoints > vote.leftPoints;
+      this.renderClosedTarotCard(ctx, {
+        cx: width * 0.275,
+        cy: 1058 + floatL - (leftWinning ? 18 : 0),
+        w: cardW,
+        h: cardH,
+        tiltRad: -0.036,
+        theme: 'crimson',
+        headerLabel: leftWinning ? 'KETIK "1" ★ UNGGUL' : 'KETIK "1"',
+        choice: card.leftChoice,
+        points: vote.leftPoints,
+        pct: leftPct,
+        winning: leftWinning,
+        customBack: this.getReadyImage('tarotBackLeft'),
+      });
 
-    this.renderSingleChoiceCard(ctx, {
-      x: pad,
-      y: cy,
-      w: cw,
-      h: ch,
-      keyLabel: leftWinning ? 'KETIK "1" (UNGGUL!)' : 'KETIK "1"',
-      choice: card.leftChoice,
-      points: vote.leftPoints,
-      pct: leftPct,
-      bg: 'rgba(46, 20, 38, 0.96)',
-      border: leftWinning ? '#ffd166' : '#f43f5e',
-      headerBg: '#e63946',
-      barCol: '#f43f5e',
-      accentText: '#ffd166',
-    });
-
-    this.renderSingleChoiceCard(ctx, {
-      x: pad + cw + gap,
-      y: cy,
-      w: cw,
-      h: ch,
-      keyLabel: rightWinning ? 'KETIK "2" (UNGGUL!)' : 'KETIK "2"',
-      choice: card.rightChoice,
-      points: vote.rightPoints,
-      pct: rightPct,
-      bg: 'rgba(20, 32, 52, 0.96)',
-      border: rightWinning ? '#ffd166' : '#7dd3fc',
-      headerBg: '#2563eb',
-      barCol: '#38bdf8',
-      accentText: '#7dd3fc',
-    });
-
-    // 3. NPC Consequence Toast Bar (y=1638..1700)
-    if (this.activeToast) {
-      this.drawPixelCard(ctx, pad + 18, 1638, width - pad * 2 - 36, 62, 'rgba(20, 15, 32, 0.93)', '#c084fc', '#3b0764', '#e9d5ff');
-      ctx.fillStyle = '#f3e8ff';
-      ctx.font = '700 22px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(this.activeToast, width / 2, 1677, width - pad * 2 - 84);
+      this.renderClosedTarotCard(ctx, {
+        cx: width * 0.725,
+        cy: 1072 + floatR - (rightWinning ? 18 : 0),
+        w: cardW,
+        h: cardH,
+        tiltRad: 0.036,
+        theme: 'indigo',
+        headerLabel: rightWinning ? 'KETIK "2" ★ UNGGUL' : 'KETIK "2"',
+        choice: card.rightChoice,
+        points: vote.rightPoints,
+        pct: rightPct,
+        winning: rightWinning,
+        customBack: this.getReadyImage('tarotBackRight'),
+      });
     }
+
+    // 3. Bottom Hint + NPC Consequence Toast (safely above TikTok chat!)
+    const toastMsg =
+      this.activeToastTimer > 0 && this.activeToast
+        ? this.activeToast
+        : 'KARTU TERTUTUP! CHAT "1"/"2" = +1 POIN • 1 KOIN GIFT = +1 POIN (GALAXY = +1,000!)';
+    this.drawPixelCard(ctx, pad + 10, 1480, width - pad * 2 - 20, 68, 'rgba(20, 15, 32, 0.94)', '#c084fc', '#3b0764', '#e9d5ff');
+    ctx.fillStyle = '#f3e8ff';
+    ctx.font = '700 21px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(toastMsg, width / 2, 1522, width - pad * 2 - 70);
   }
 
-  private renderSingleChoiceCard(
+  private renderClosedTarotCard(
     ctx: CanvasRenderingContext2D,
     cfg: {
-      x: number;
-      y: number;
+      cx: number;
+      cy: number;
       w: number;
       h: number;
-      keyLabel: string;
+      tiltRad: number;
+      theme: 'crimson' | 'indigo';
+      headerLabel: string;
       choice: StoryChoice;
       points: number;
       pct: number;
-      bg: string;
-      border: string;
-      headerBg: string;
-      barCol: string;
-      accentText: string;
+      winning: boolean;
+      customBack: HTMLImageElement | null;
     },
   ): void {
-    const { x, y, w, h, keyLabel, choice, points, pct, bg, border, headerBg, barCol, accentText } = cfg;
-    this.drawPixelCard(ctx, x, y, w, h, bg, border, '#26183b', border);
+    const { cx, cy, w, h, tiltRad, theme, headerLabel, choice, points, pct, winning, customBack } = cfg;
+    const x = -w / 2;
+    const y = -h / 2;
+    const bgOuter = theme === 'crimson' ? '#2d132c' : '#13203d';
+    const bgInner = theme === 'crimson' ? '#4a1936' : '#1c315e';
+    const accent = theme === 'crimson' ? '#ffd166' : '#7dd3fc';
+    const accent2 = theme === 'crimson' ? '#f43f5e' : '#38bdf8';
 
-    // Header pill [ KETIK "1" ]
-    ctx.fillStyle = headerBg;
-    ctx.fillRect(x + 18, y + 18, w - 36, 52);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tiltRad);
+    if (winning) ctx.scale(1.03, 1.03);
+
+    // Golden Aura Glow if Winning
+    if (winning) {
+      ctx.shadowColor = '#ffd166';
+      ctx.shadowBlur = 32;
+    } else {
+      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowBlur = 22;
+    }
+
+    if (customBack) {
+      ctx.drawImage(customBack, x, y, w, h);
+      ctx.shadowBlur = 0;
+    } else {
+      // Ornate Procedural Pixel Tarot Card Back!
+      this.drawPixelCard(ctx, x, y, w, h, bgInner, winning ? '#ffd166' : accent, bgOuter, '#ffd166');
+      ctx.shadowBlur = 0;
+
+      // Inner ornate double frame
+      ctx.strokeStyle = 'rgba(255, 209, 102, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(x + 22, y + 22, w - 44, h - 44);
+
+      // Center Diamond Halo & Nusantara Tarot Emblem
+      const my = -46;
+      ctx.fillStyle = bgOuter;
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(0, my - 155);
+      ctx.lineTo(110, my);
+      ctx.lineTo(0, my + 155);
+      ctx.lineTo(-110, my);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (theme === 'crimson') {
+        // Javanese Gunungan Wayang Emblem
+        ctx.fillStyle = '#d97706';
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, my - 92);
+        ctx.lineTo(62, my + 18);
+        ctx.lineTo(42, my + 72);
+        ctx.lineTo(-42, my + 72);
+        ctx.lineTo(-62, my + 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffd166';
+        ctx.beginPath();
+        ctx.moveTo(0, my - 60);
+        ctx.lineTo(28, my + 14);
+        ctx.lineTo(0, my + 46);
+        ctx.lineTo(-28, my + 14);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Mystic Crescent Moon & Star Emblem
+        ctx.fillStyle = '#ffd166';
+        ctx.beginPath();
+        ctx.arc(-6, my, 56, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = bgOuter;
+        ctx.beginPath();
+        ctx.arc(20, my - 12, 52, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillRect(22, my - 24, 16, 16);
+        ctx.fillRect(26, my - 32, 8, 32);
+        ctx.fillRect(14, my - 20, 32, 8);
+      }
+
+      // Mystery Closed Label
+      ctx.fillStyle = winning ? '#ffd166' : '#cbd5e1';
+      ctx.font = '800 20px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('?  KARTU TERTUTUP  ?', 0, my + 116);
+    }
+
+    // Header Ribbon [ KETIK "1" ]
+    ctx.fillStyle = theme === 'crimson' ? '#e63946' : '#2563eb';
+    ctx.fillRect(x + 28, y + 34, w - 56, 58);
     ctx.strokeStyle = '#ffd166';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x + 18, y + 18, w - 36, 52);
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x + 28, y + 34, w - 56, 58);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 24px ui-monospace, monospace';
+    ctx.font = '800 26px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(keyLabel, x + w / 2, y + 52);
+    ctx.fillText(headerLabel, 0, y + 72);
 
-    // Short Tag Title
-    ctx.fillStyle = accentText;
-    ctx.font = '800 25px system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(choice.shortTag, x + 22, y + 104, w - 44);
-
-    // Choice Description
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '600 22px system-ui, sans-serif';
-    this.drawWrappedText(ctx, choice.label, x + 22, y + 138, w - 44, 29);
-
-    // Reigns-style Stat Hint Row
-    const hints = this.story.getStatHintKeys(choice.statDelta);
-    const hintStr = hints.map((hi) => `${hi.icon}${hi.major ? '(O)' : '(.)'}`).join('  ');
-    const objWarn = choice.removeObjects?.length ? '  [-PUSAKA!]' : choice.addObjects?.length ? '  [+PUSAKA!]' : '';
-    ctx.fillStyle = '#fcd34d';
-    ctx.font = '800 19px ui-monospace, monospace';
-    ctx.fillText(`EFEK: ${hintStr}${objWarn}`, x + 22, y + 244, w - 44);
-
-    // Live Point Progress Bar
-    ctx.fillStyle = '#140c1f';
-    ctx.fillRect(x + 22, y + 266, w - 44, 30);
-    ctx.strokeStyle = border;
+    // Bottom Choice Ribbon on Card
+    const ry = y + h - 234;
+    ctx.fillStyle = 'rgba(18, 12, 28, 0.92)';
+    ctx.fillRect(x + 24, ry, w - 48, 206);
+    ctx.strokeStyle = accent;
     ctx.lineWidth = 3;
-    ctx.strokeRect(x + 22, y + 266, w - 44, 30);
-    ctx.fillStyle = barCol;
-    ctx.fillRect(x + 25, y + 269, Math.max(0, (w - 50) * (pct / 100)), 24);
+    ctx.strokeRect(x + 24, ry, w - 48, 206);
 
-    // Giant Live Point Counter
-    ctx.fillStyle = '#ffd166';
-    ctx.font = '800 30px ui-monospace, monospace';
+    ctx.fillStyle = accent;
+    ctx.font = '800 25px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(`${points.toLocaleString('id-ID')} POIN (${pct}%)`, x + w / 2, y + 332);
+    ctx.fillText(choice.shortTag, 0, ry + 38, w - 68);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '600 20px system-ui, sans-serif';
+    this.drawWrappedText(ctx, choice.label, 0, ry + 72, w - 76, 26, true);
+
+    // Live Point Bar & Giant Counter
+    ctx.fillStyle = '#0f0a1a';
+    ctx.fillRect(x + 42, ry + 132, w - 84, 24);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 42, ry + 132, w - 84, 24);
+    ctx.fillStyle = accent2;
+    ctx.fillRect(x + 45, ry + 135, Math.max(0, (w - 90) * (pct / 100)), 18);
+
+    ctx.fillStyle = '#ffd166';
+    ctx.font = '800 28px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${points.toLocaleString('id-ID')} POIN (${pct}%)`, 0, ry + 190);
+
+    ctx.restore();
+  }
+
+  private renderFlippedWinningTarot(ctx: CanvasRenderingContext2D, width: number): void {
+    // Smooth 3D flip animation over first 0.55s of outcome phase!
+    const elapsedOutcome = Math.max(0, 3.2 - this.story.phaseTimerSec);
+    const flipT = Math.min(1, elapsedOutcome / 0.55);
+    const scaleX = Math.max(0.06, Math.abs(Math.cos((1 - flipT) * Math.PI)));
+    const isFrontRevealed = flipT >= 0.5;
+
+    const winner = this.story.lastWinningSide;
+    const choice = winner === 'left' ? this.story.currentCard.leftChoice : this.story.currentCard.rightChoice;
+    const cardW = 580;
+    const cardH = 740;
+
+    ctx.save();
+    ctx.translate(width / 2, 1060);
+    ctx.scale(scaleX, 1);
+
+    if (!isFrontRevealed) {
+      this.drawPixelCard(ctx, -cardW / 2, -cardH / 2, cardW, cardH, '#4a1936', '#ffd166', '#2d132c', '#ffd166');
+    } else {
+      // REVEALED FRONT OF THE WINNING TAROT CARD!
+      ctx.shadowColor = '#ffd166';
+      ctx.shadowBlur = 36;
+      this.drawPixelCard(ctx, -cardW / 2, -cardH / 2, cardW, cardH, '#1e1633', '#ffd166', '#7c2d48', '#ffd166');
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = '#ffd166';
+      ctx.font = '800 26px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`★ TAKDIR TERBUKA — PILIHAN ${winner === 'left' ? '1' : '2'} ★`, 0, -cardH / 2 + 64);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 36px system-ui, sans-serif';
+      ctx.fillText(choice.shortTag, 0, -cardH / 2 + 128, cardW - 80);
+
+      ctx.fillStyle = '#fff7ed';
+      ctx.font = '600 28px system-ui, sans-serif';
+      this.drawWrappedText(ctx, this.story.lastOutcomeText, 0, -cardH / 2 + 200, cardW - 96, 40, true);
+
+      // Revealed Stat Changes!
+      const deltas: string[] = [];
+      if (choice.statDelta.uang) deltas.push(`UANG ${choice.statDelta.uang > 0 ? '+' : ''}${choice.statDelta.uang}`);
+      if (choice.statDelta.rakyat) deltas.push(`RAKYAT ${choice.statDelta.rakyat > 0 ? '+' : ''}${choice.statDelta.rakyat}`);
+      if (choice.statDelta.kuasa) deltas.push(`KUASA ${choice.statDelta.kuasa > 0 ? '+' : ''}${choice.statDelta.kuasa}`);
+      if (choice.statDelta.chaos) deltas.push(`CHAOS ${choice.statDelta.chaos > 0 ? '+' : ''}${choice.statDelta.chaos}`);
+
+      ctx.fillStyle = '#fde047';
+      ctx.font = '800 26px ui-monospace, monospace';
+      ctx.fillText(deltas.join('  •  ') || 'TAKDIR BERGESER...', 0, cardH / 2 - 140, cardW - 80);
+
+      if (choice.addObjects?.length) {
+        ctx.fillStyle = '#4ade80';
+        ctx.font = '800 24px ui-monospace, monospace';
+        ctx.fillText(`+ PUSAKA: ${KEY_OBJECTS[choice.addObjects[0]].fullName}`, 0, cardH / 2 - 80, cardW - 80);
+      } else if (choice.removeObjects?.length) {
+        ctx.fillStyle = '#fb7185';
+        ctx.font = '800 24px ui-monospace, monospace';
+        ctx.fillText(`- HILANG: ${KEY_OBJECTS[choice.removeObjects[0]].fullName}`, 0, cardH / 2 - 80, cardW - 80);
+      }
+    }
+
+    ctx.restore();
   }
 
   private renderCutscene1on1(ctx: CanvasRenderingContext2D, width: number, height: number): void {

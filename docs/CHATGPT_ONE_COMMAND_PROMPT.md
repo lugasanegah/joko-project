@@ -59,5 +59,8 @@ Generate the 27 assets below strictly in order (#1 to #27).
 [BATCH E — 1 INVENTORY ICON SHEET | 16:9 Landscape | 4x2 Grid | Pure #FF00FF Magenta Background]
 #27 `raw-assets/items-pusaka-sheet.png` — 8 crisp 32-bit pixel item icons (Top row L->R: folded brown-gold Solo batik scarf, weathered leather pocket notebook tied with string, rolled land deed certificate with red ribbon, red cat collar with golden bell; Bottom row L->R: silver-blue USB flash drive, shiny red bicycle bell with tiny trophy photo, bronze-black street gang lightning badge, gleaming golden Garuda lapel pin).
 
+[BATCH F — 1 PIXEL TAROT CARD BACK SHEET | 4:3 Landscape | 2x1 Side-by-Side | Pure #FF00FF Magenta Background]
+#28 `raw-assets/tarot-card-backs.png` — 2 ornate vertical pixel-art Tarot card backs side-by-side (zero text, zero numbers) matching "A Space for the Unbound" Indonesian pixel aesthetic: Left card is deep crimson-plum with golden Javanese Gunungan Wayang & golden rice stalks filigree border; Right card is deep royal-indigo with golden crescent moon, stars, and Javanese batik kawung filigree border.
+
 Begin immediately by generating Asset #1 (`raw-assets/joko-pengusaha-sheet.png`).
 ```
