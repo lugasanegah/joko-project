@@ -16,6 +16,7 @@ if (isObsMode) {
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const badge = document.getElementById('connection-badge') as HTMLSpanElement;
+const audioToggle = document.getElementById('audio-toggle') as HTMLButtonElement;
 const connectForm = document.getElementById('connect-form') as HTMLFormElement;
 const usernameInput = document.getElementById('username-input') as HTMLInputElement;
 const disconnectBtn = document.getElementById('disconnect-btn') as HTMLButtonElement;
@@ -26,11 +27,35 @@ const engine = new GameEngine(canvas);
 engine.setShowSafeZone(!isObsMode && safeZoneToggle.checked);
 engine.start();
 
+// Unlock Web Audio smoothly on first user interaction
+const unlockOnce = () => {
+  engine.sound.unlock();
+  window.removeEventListener('pointerdown', unlockOnce);
+};
+window.addEventListener('pointerdown', unlockOnce);
+
+audioToggle.addEventListener('click', () => {
+  engine.sound.unlock();
+  const nextMuted = !engine.sound.isMuted();
+  engine.sound.setMuted(nextMuted);
+  audioToggle.textContent = nextMuted ? '🔇 Audio OFF' : '🔊 Audio ON';
+});
+
+// Interactive 2.5D parallax on pointer hover/drag
+canvas.addEventListener('pointermove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const normX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  engine.setPointerParallax(normX);
+});
+canvas.addEventListener('pointerleave', () => {
+  engine.setPointerParallax(0);
+});
+
 function appendLog(text: string): void {
   const item = document.createElement('li');
   item.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
   eventLog.prepend(item);
-  while (eventLog.children.length > 40) {
+  while (eventLog.children.length > 45) {
     eventLog.lastElementChild?.remove();
   }
 }
@@ -68,7 +93,7 @@ socket.on('tiktok:like', (payload: LikeEventPayload) => {
 socket.on('tiktok:gift', (payload: GiftEventPayload) => {
   engine.onGift(payload);
   appendLog(
-    `GIFT @${payload.user.uniqueId}: ${payload.giftName} x${payload.repeatCount} (${payload.totalDiamonds} koin)`,
+    `GIFT @${payload.user.uniqueId}: ${payload.giftName} x${payload.repeatCount} (+${payload.totalDiamonds} poin)`,
   );
 });
 
@@ -76,7 +101,6 @@ connectForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const username = usernameInput.value.trim();
   if (!username) return;
-
   await fetch('/api/connect', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -92,13 +116,33 @@ safeZoneToggle.addEventListener('change', () => {
   engine.setShowSafeZone(safeZoneToggle.checked);
 });
 
+document.getElementById('btn-next-left')?.addEventListener('click', () => {
+  engine.sound.unlock();
+  engine.story.forceResolveNow('left');
+});
+document.getElementById('btn-next-right')?.addEventListener('click', () => {
+  engine.sound.unlock();
+  engine.story.forceResolveNow('right');
+});
+document.getElementById('btn-skip-phase')?.addEventListener('click', () => {
+  engine.sound.unlock();
+  engine.story.forceResolveNow();
+});
+document.getElementById('btn-reset-run')?.addEventListener('click', () => {
+  engine.sound.unlock();
+  engine.story.resetRun();
+  appendLog('Run baru dimulai (Section 1 / 36).');
+});
+
 document.querySelectorAll<HTMLButtonElement>('[data-sim]').forEach((btn) => {
   btn.addEventListener('click', async () => {
+    engine.sound.unlock();
     const type = btn.dataset.sim;
+    const side = btn.dataset.side;
     await fetch('/api/simulate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type }),
+      body: JSON.stringify({ type, side }),
     });
   });
 });

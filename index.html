@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>TikTok LIVE HTML5 Game</title>
+    <title>Joko: Sang Petani Solo — TikTok LIVE 2.5D Pixel Story</title>
   </head>
   <body>
     <div id="app">
@@ -11,10 +11,12 @@
         <canvas id="game-canvas" width="1080" height="1920"></canvas>
       </div>
       <aside id="dev-panel" class="dev-panel">
-        <h2>TikTok LIVE Control</h2>
+        <h2>Joko: Sang Petani Solo</h2>
         <div class="status-row">
           <span id="connection-badge" class="badge badge-idle">Disconnected</span>
+          <button id="audio-toggle" type="button" class="secondary">🔊 Audio ON</button>
         </div>
+
         <form id="connect-form" class="control-group">
           <label for="username-input">TikTok Username (sedang LIVE)</label>
           <div class="input-row">
@@ -25,24 +27,36 @@
         </form>
 
         <div class="control-group">
-          <label>Mode Simulator (Tes tanpa LIVE)</label>
+          <label>Simulasi Poin TikTok (1 Koin = 1 Poin)</label>
           <div class="sim-buttons">
-            <button type="button" data-sim="chat">Simulasi Chat</button>
-            <button type="button" data-sim="like">Simulasi Like (+15)</button>
-            <button type="button" data-sim="gift-rose">Gift: Rose (1 koin)</button>
-            <button type="button" data-sim="gift-galaxy">Gift: Galaxy (1000 koin)</button>
+            <button type="button" data-sim="vote-1">Chat "1" (+1)</button>
+            <button type="button" data-sim="vote-2">Chat "2" (+1)</button>
+            <button type="button" data-sim="gift-rose" data-side="1">🌹 Rose Kiri (+1)</button>
+            <button type="button" data-sim="gift-donut" data-side="2">🍩 Donut Kanan (+30)</button>
+            <button type="button" data-sim="gift-galaxy" data-side="1">🌌 Galaxy Kiri (+1000)</button>
+            <button type="button" data-sim="like">❤️ Simulasi Like (+15)</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label>Kontrol Alur Cerita (36 Section)</label>
+          <div class="sim-buttons">
+            <button id="btn-next-left" type="button" class="secondary">Pilih 1 Sekarang</button>
+            <button id="btn-next-right" type="button" class="secondary">Pilih 2 Sekarang</button>
+            <button id="btn-skip-phase" type="button" class="secondary">⏭️ Lanjut / Skip</button>
+            <button id="btn-reset-run" type="button" class="secondary">🔄 Reset Run</button>
           </div>
         </div>
 
         <div class="control-group">
           <label class="checkbox-row">
-            <input id="safe-zone-toggle" type="checkbox" checked />
+            <input id="safe-zone-toggle" type="checkbox" />
             Tampilkan Safe Zone TikTok 9:16
           </label>
         </div>
 
         <div class="log-box">
-          <h3>Event Log</h3>
+          <h3>Status NPC &amp; Event Log</h3>
           <ul id="event-log"></ul>
         </div>
       </aside>

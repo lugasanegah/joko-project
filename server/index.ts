@@ -167,15 +167,21 @@ app.post('/api/disconnect', async (_req, res) => {
 });
 
 app.post('/api/simulate', (req, res) => {
-  const { type } = req.body as { type?: string };
+  const { type, side } = req.body as { type?: string; side?: '1' | '2' };
+  const simNames = ['budi_solo', 'siti_99', 'cah_jawa', 'mas_dimas', 'rara_kuy', 'warga_62', 'pak_rt', 'nabila_id'];
+  const pick = simNames[Math.floor(Math.random() * simNames.length)];
   const fakeUser: TikTokUser = {
-    userId: `sim-${Math.floor(Math.random() * 1000)}`,
-    uniqueId: 'viewer_sim',
-    nickname: 'Penonton Simulasi',
+    userId: `sim-${pick}`,
+    uniqueId: pick,
+    nickname: pick.replace('_', ' '),
   };
 
-  if (type === 'chat') {
-    const samples = ['!serang', '!boost', 'keren banget!', '!jump', 'semangat bang!'];
+  if (type === 'vote-1' || type === 'vote-2') {
+    const comment = type === 'vote-1' ? '1' : '2';
+    const payload: ChatEventPayload = { user: fakeUser, comment, timestamp: Date.now() };
+    io.emit('tiktok:chat', payload);
+  } else if (type === 'chat') {
+    const samples = ['1', '2', '1 gas!', '2 aman!', 'WADUH PLOT TWIST!!', 'JANGAN PERCAYA HENDRA!'];
     const comment = samples[Math.floor(Math.random() * samples.length)];
     const payload: ChatEventPayload = { user: fakeUser, comment, timestamp: Date.now() };
     io.emit('tiktok:chat', payload);
@@ -187,29 +193,25 @@ app.post('/api/simulate', (req, res) => {
       timestamp: Date.now(),
     };
     io.emit('tiktok:like', payload);
-  } else if (type === 'gift-rose') {
+  } else if (type === 'gift-rose' || type === 'gift-donut' || type === 'gift-galaxy') {
+    // Optional pre-chat hint if simulator targeted a side
+    if (side === '1' || side === '2') {
+      io.emit('tiktok:chat', { user: fakeUser, comment: side, timestamp: Date.now() } satisfies ChatEventPayload);
+    }
+    const presets = {
+      'gift-rose': { giftId: 5655, giftName: 'Rose', diamondCount: 1, giftType: 1 },
+      'gift-donut': { giftId: 5879, giftName: 'Doughnut', diamondCount: 30, giftType: 1 },
+      'gift-galaxy': { giftId: 5660, giftName: 'Galaxy', diamondCount: 1000, giftType: 0 },
+    }[type];
     const payload: GiftEventPayload = {
       user: fakeUser,
-      giftId: 5655,
-      giftName: 'Rose',
-      giftType: 1,
+      giftId: presets.giftId,
+      giftName: presets.giftName,
+      giftType: presets.giftType,
       repeatCount: 1,
       repeatEnd: true,
-      diamondCount: 1,
-      totalDiamonds: 1,
-      timestamp: Date.now(),
-    };
-    io.emit('tiktok:gift', payload);
-  } else if (type === 'gift-galaxy') {
-    const payload: GiftEventPayload = {
-      user: fakeUser,
-      giftId: 5660,
-      giftName: 'Galaxy',
-      giftType: 0,
-      repeatCount: 1,
-      repeatEnd: true,
-      diamondCount: 1000,
-      totalDiamonds: 1000,
+      diamondCount: presets.diamondCount,
+      totalDiamonds: presets.diamondCount,
       timestamp: Date.now(),
     };
     io.emit('tiktok:gift', payload);
