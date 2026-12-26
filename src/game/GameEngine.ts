@@ -265,10 +265,14 @@ export class GameEngine {
       manifest[`item-${itemId}`] = `/assets/hd-pixel/item-${itemId}.png`;
     }
 
-    // Auto-discover optional custom Pixel Tarot Card Backs (#28) & Bonus Cover Art
+    // Auto-discover optional custom Pixel Tarot Card Backs (#28), Bonus Cover Art, & all 36 Dedicated Ending Arts!
     manifest.tarotBackLeft = '/assets/hd-pixel/tarot-back-left.png';
     manifest.tarotBackRight = '/assets/hd-pixel/tarot-back-right.png';
     manifest.coverFamilyEnding = '/assets/hd-pixel/cover-family-ending.jpg';
+    for (let i = 1; i <= 36; i++) {
+      const num = String(i).padStart(2, '0');
+      manifest[`ending-${num}`] = `/assets/hd-pixel/ending-${num}.jpg`;
+    }
 
     for (const [key, src] of Object.entries(manifest)) {
       const img = new Image();
@@ -1311,8 +1315,10 @@ export class GameEngine {
     const ending = this.story.activeEnding;
     if (!ending) return;
 
+    const endNum = String(ending.number).padStart(2, '0');
     const isHappyFamilyEnding = [1, 2, 12, 19, 33, 35].includes(ending.number);
     const cs =
+      this.getReadyImage(`ending-${endNum}`) ??
       (isHappyFamilyEnding ? this.getReadyImage('coverFamilyEnding') : null) ??
       this.getReadyImage(`cs-${ending.cutsceneId}`) ??
       this.getReadyImage('cutsceneBetrayal');
