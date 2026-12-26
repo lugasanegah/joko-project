@@ -265,9 +265,10 @@ export class GameEngine {
       manifest[`item-${itemId}`] = `/assets/hd-pixel/item-${itemId}.png`;
     }
 
-    // Auto-discover optional custom Pixel Tarot Card Backs (#28)
+    // Auto-discover optional custom Pixel Tarot Card Backs (#28) & Bonus Cover Art
     manifest.tarotBackLeft = '/assets/hd-pixel/tarot-back-left.png';
     manifest.tarotBackRight = '/assets/hd-pixel/tarot-back-right.png';
+    manifest.coverFamilyEnding = '/assets/hd-pixel/cover-family-ending.jpg';
 
     for (const [key, src] of Object.entries(manifest)) {
       const img = new Image();
@@ -616,10 +617,13 @@ export class GameEngine {
 
     const customLocBg = this.getReadyImage(`bg-${this.story.state.location}`);
     if (customLocBg) {
-      const drawW = width + 180;
-      const drawH = (customLocBg.naturalHeight / customLocBg.naturalWidth) * drawW;
-      const drawX = (width - drawW) * 0.5 - px * 90;
-      const drawY = Math.min(0, height - drawH - 120);
+      const coverScale =
+        Math.max(width / customLocBg.naturalWidth, height / customLocBg.naturalHeight) * 1.12;
+      const drawW = customLocBg.naturalWidth * coverScale;
+      const drawH = customLocBg.naturalHeight * coverScale;
+      const maxPan = Math.max(40, (drawW - width) * 0.42);
+      const drawX = (width - drawW) * 0.5 - px * Math.min(120, maxPan);
+      const drawY = (height - drawH) * 0.5 - 40;
       ctx.drawImage(customLocBg, drawX, drawY, drawW, drawH);
     } else {
       if (farSky?.complete && farSky.naturalWidth > 0) {
@@ -667,9 +671,14 @@ export class GameEngine {
         ctx.ellipse(npcX, npcFootY, 72, 18, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        const nh = 325;
+        const nh = 335;
         const nw = (npcImg.naturalWidth / npcImg.naturalHeight) * nh;
-        ctx.drawImage(npcImg, npcX - nw / 2, npcFootY - nh - npcBob, nw, nh);
+        ctx.save();
+        ctx.translate(npcX, npcFootY - npcBob);
+        // Flip NPC horizontally so they face Joko (who stands on the left facing right!)
+        ctx.scale(-1, 1);
+        ctx.drawImage(npcImg, -nw / 2, -nh, nw, nh);
+        ctx.restore();
       }
     }
 
@@ -1302,7 +1311,11 @@ export class GameEngine {
     const ending = this.story.activeEnding;
     if (!ending) return;
 
-    const cs = this.getReadyImage(`cs-${ending.cutsceneId}`) ?? this.getReadyImage('cutsceneBetrayal');
+    const isHappyFamilyEnding = [1, 2, 12, 19, 33, 35].includes(ending.number);
+    const cs =
+      (isHappyFamilyEnding ? this.getReadyImage('coverFamilyEnding') : null) ??
+      this.getReadyImage(`cs-${ending.cutsceneId}`) ??
+      this.getReadyImage('cutsceneBetrayal');
     if (cs?.complete && cs.naturalWidth > 0) {
       const scale = Math.max(width / cs.naturalWidth, height / cs.naturalHeight);
       ctx.drawImage(cs, (width - cs.naturalWidth * scale) / 2, 0, cs.naturalWidth * scale, cs.naturalHeight * scale);
