@@ -13,7 +13,11 @@ export type LocationId =
   | 'sekolah_desa'
   | 'kantor_pemda'
   | 'kota_bisnis'
+  | 'ruang_vip_hotel'
+  | 'alun_alun_demo'
   | 'gedung_parlemen'
+  | 'ruang_sidang_dpr'
+  | 'ruang_ktt_global'
   | 'istana_merdeka';
 
 export type TimeOfDay = 'pagi' | 'senja' | 'malam' | 'hujan';
@@ -50,15 +54,69 @@ export type CutsceneId =
   | 'cs01_laras_senja'
   | 'cs02_betrayal_darmo'
   | 'cs03_preman_pasar'
+  | 'cs03b_luka_joko'
   | 'cs04_nikah_laras'
   | 'cs05_hadiah_dika'
   | 'cs06_deal_hendra'
   | 'cs07_tragedi_laras'
   | 'cs08_joko_bangkit'
+  | 'cs08b_sumpah_rakyat'
   | 'cs09_skandal_kpk'
   | 'cs10_debat_nasional'
   | 'cs11_kudeta_malam'
-  | 'cs12_ending_epic';
+  | 'cs12_ending_epic'
+  | 'cs13_demo_mahasiswa'
+  | 'cs14_sidang_dpr'
+  | 'cs15_penyidik_kpk'
+  | 'cs16_warga_nonton_tv'
+  | 'cs17_diplomasi_global';
+
+export type HeroPose = 'idle' | 'walk' | 'cheer' | 'shock' | 'angry' | 'hurt' | 'fallen';
+
+export type ActorSpriteId =
+  | NpcId
+  | 'karto_solo'
+  | 'mpus'
+  | 'mpus_happy'
+  | 'laras_blush'
+  | 'laras_happy'
+  | 'laras_worried'
+  | 'jago_attack'
+  | 'preman_1'
+  | 'preman_2'
+  | 'warga_1'
+  | 'warga_2'
+  | 'warga_3'
+  | 'anak_sekolah_1'
+  | 'anak_sekolah_2'
+  | 'mahasiswa_1'
+  | 'mahasiswa_2'
+  | 'penyidik'
+  | 'politisi'
+  | 'pengawal';
+
+export interface SceneActor {
+  spriteId: ActorSpriteId;
+  /** Logical NPC ID for matching active speaker highlight/bounce */
+  npcId?: NpcId | 'penyidik' | 'mpus';
+  /** Horizontal X inside 1080-wide canvas (safe stage 120..960) */
+  x: number;
+  depth: 'back' | 'mid' | 'front';
+  facing?: 'left' | 'right';
+  scale?: number;
+  bobOffset?: number;
+}
+
+export interface TransitionInterlude {
+  chapterTag: string;
+  locationLabel: string;
+  narration: string;
+}
+
+export interface DonorEntry {
+  username: string;
+  coins: number;
+}
 
 export interface CoreStats {
   uang: number;   // 0..100
@@ -175,7 +233,14 @@ export interface StoryChoice {
     dialogue: string;
   };
   outcomeText: string;
-  heroPoseAfter: 'idle' | 'walk' | 'cheer' | 'shock';
+  heroPoseAfter: HeroPose;
+  /** Optional second cutscene played immediately after the primary cutscene (e.g. TV broadcast reaction!) */
+  followUpCutscene?: {
+    cutsceneId: CutsceneId;
+    title: string;
+    speaker: string;
+    dialogue: string;
+  };
 }
 
 export interface DialogueBeat {
@@ -183,7 +248,9 @@ export interface DialogueBeat {
   speakerName: string;
   speakerRole: string;
   line: string;
-  heroPose?: 'idle' | 'walk' | 'cheer' | 'shock';
+  heroPose?: HeroPose;
+  /** Optional expression sprite override for the main NPC during this beat */
+  npcExpression?: ActorSpriteId;
   /** True for secret behind-the-scenes whispers from another NPC (e.g. "Dari balik tiang listrik...") */
   isWhisper?: boolean;
   /** Optional override duration in seconds (auto-calculated from length if omitted) */
@@ -209,6 +276,10 @@ export interface StoryCard {
   speakerRole: string;
   location: LocationId;
   timeOfDay: TimeOfDay;
+  /** Optional dark narrative interlude shown BEFORE this scene when bridging locations/acts */
+  transition?: TransitionInterlude;
+  /** Optional multi-character cast rendered on stage for this scene */
+  sceneCast?: SceneActor[];
   isPlotTwist?: boolean;
   isChaotic?: boolean;
   prompt: string;

@@ -1,20 +1,31 @@
 import { STORY_DECK } from './deck';
 import { CARD_DIALOGUES } from './dialogues';
 import { ENDINGS, resolveEnding } from './endings';
+import {
+  CARD_TRANSITIONS,
+  CHARACTER_SPOTLIGHTS,
+  getFallbackTransition,
+  type CharacterSpotlightBio,
+} from './characterBios';
 import type {
   CoreStats,
   CutsceneId,
   DialogueBeat,
+  DonorEntry,
   EndingDefinition,
   GameStoryState,
+  LocationId,
   NpcId,
   NpcState,
   StoryCard,
   StoryChoice,
+  TransitionInterlude,
 } from './types';
 
 export type GamePhase =
   | 'title'
+  | 'transition'
+  | 'char_intro'
   | 'scene_intro'
   | 'voting'
   | 'outcome'
@@ -73,6 +84,13 @@ const GOLDEN_SHORT_SCRIPT: CinemaSceneStep[] = [
     statBoost: { uang: 16, rakyat: 8, kuasa: 10 },
   },
   {
+    cardId: 'act3_s15_raka_mahasiswa',
+    choice: 'left',
+    introIndices: [0, 1, 3],
+    afterIndices: [0, 1],
+    statBoost: { uang: 8, rakyat: 10, kuasa: 10 },
+  },
+  {
     cardId: 'act3_s18_deal_gelap_vip',
     choice: 'right',
     introIndices: [0, 1, 2],
@@ -102,6 +120,13 @@ const GOLDEN_SHORT_SCRIPT: CinemaSceneStep[] = [
     afterIndices: [0, 1],
     addObjectsBefore: ['pin_garuda'],
     statBoost: { uang: 12, rakyat: 10, kuasa: 14 },
+  },
+  {
+    cardId: 'act6_s31_trump_tarif_200',
+    choice: 'right',
+    introIndices: [0, 1, 2],
+    afterIndices: [0, 1],
+    statBoost: { uang: 12, rakyat: 8, kuasa: 10 },
   },
   {
     cardId: 'act6_s33_kudeta_tengah_malam',
@@ -245,6 +270,8 @@ export class StoryManager {
   public lastOutcomeText = '';
   public lastWinningSide: 'left' | 'right' = 'left';
   public activeCutscene: ActiveCutscene | null = null;
+  public activeTransition: TransitionInterlude | null = null;
+  public activeCharIntro: CharacterSpotlightBio | null = null;
   public activeEnding: EndingDefinition | null = null;
   public recapTitle = '';
   public recapLines: string[] = [];
@@ -266,12 +293,16 @@ export class StoryManager {
   public likeMeter = 0; // 0..50 -> every 50 likes grants +2 Rakyat!
   public cinemaMode: CinemaMode = 'none';
   public cinemaStepIndex = 0;
+  public topDonors: DonorEntry[] = [];
 
   private readonly callbacks: StoryCallbacks;
   private readonly userLastSide = new Map<string, 'left' | 'right'>();
   private readonly sectionChatVote = new Map<string, 'left' | 'right'>();
   private readonly giftStreakCount = new Map<string, number>();
-  private pendingCutsceneAfterOutcome: ActiveCutscene | null = null;
+  private readonly donorTotals = new Map<string, number>();
+  private readonly introducedNpcs = new Set<NpcId>();
+  private previousLocation: LocationId | null = null;
+  private pendingCutscenes: ActiveCutscene[] = [];
   private pendingRecapAct: number | null = null;
 
   constructor(callbacks: StoryCallbacks = {}, cinemaMode: CinemaMode = 'none') {
@@ -282,7 +313,7 @@ export class StoryManager {
     if (this.cinemaMode !== 'none') {
       this.startCinemaTitleCard();
     } else {
-      this.beginIntroDialogue();
+      this.enterCardWithTransitionAndIntro(true);
     }
   }
 
@@ -318,9 +349,13 @@ export class StoryManager {
   public resetRun(): void {
     this.state = this.createFreshState();
     this.activeCutscene = null;
+    this.activeTransition = null;
+    this.activeCharIntro = null;
     this.activeEnding = null;
-    this.pendingCutsceneAfterOutcome = null;
+    this.pendingCutscenes = [];
     this.pendingRecapAct = null;
+    this.previousLocation = null;
+    this.introducedNpcs.clear();
     this.likeMeter = 0;
     this.cinemaStepIndex = 0;
     this.sectionChatVote.clear();
@@ -329,7 +364,7 @@ export class StoryManager {
     if (this.cinemaMode !== 'none') {
       this.startCinemaTitleCard();
     } else {
-      this.beginIntroDialogue();
+      this.enterCardWithTransitionAndIntro(true);
     }
   }
 
@@ -357,6 +392,43 @@ export class StoryManager {
           this.state.inventory.push(objId);
         }
       }
+    }
+    this.enterCardWithTransitionAndIntro(stepIdx === 0);
+  }
+
+  private enterCardWithTransitionAndIntro(isFirstScene = false): void {
+    const card = this.currentCard;
+    const locChanged = this.previousLocation !== null && this.previousLocation !== card.location;
+    const customTransition = card.transition ?? CARD_TRANSITIONS[card.id];
+    const shouldShowTransition = Boolean(customTransition) || (!isFirstScene && locChanged);
+    this.previousLocation = card.location;
+
+    if (shouldShowTransition) {
+      this.activeTransition =
+        customTransition ?? getFallbackTransition(card.act, card.location, card.location.replace(/_/g, ' ').toUpperCase());
+      this.phase = 'transition';
+      this.phaseTimerSec = this.cinemaMode === 'golden_short' ? 3.2 : 4.0;
+      this.callbacks.onPhaseChange?.('transition');
+      return;
+    }
+    this.checkCharacterSpotlightOrBeginIntro();
+  }
+
+  private checkCharacterSpotlightOrBeginIntro(): void {
+    this.activeTransition = null;
+    const speaker = this.currentCard.speakerId;
+    if (
+      speaker !== 'joko' &&
+      speaker !== 'narrator' &&
+      !this.introducedNpcs.has(speaker) &&
+      CHARACTER_SPOTLIGHTS[speaker]
+    ) {
+      this.introducedNpcs.add(speaker);
+      this.activeCharIntro = CHARACTER_SPOTLIGHTS[speaker];
+      this.phase = 'char_intro';
+      this.phaseTimerSec = this.cinemaMode === 'golden_short' ? 3.1 : 3.8;
+      this.callbacks.onPhaseChange?.('char_intro');
+      return;
     }
     this.beginIntroDialogue();
   }
@@ -523,6 +595,14 @@ export class StoryManager {
     const coins = Math.max(1, diamondCount) * deltaRepeat;
     if (coins <= 0) return null;
 
+    // Update Top 5 Donatur LIVE leaderboard
+    const nextTotal = (this.donorTotals.get(username) ?? 0) + coins;
+    this.donorTotals.set(username, nextTotal);
+    this.topDonors = Array.from(this.donorTotals.entries())
+      .map(([name, total]) => ({ username: name, coins: total }))
+      .sort((a, b) => b.coins - a.coins)
+      .slice(0, 5);
+
     // Track mega patron (>= 1000 coins like Galaxy) for Meta Ending #36!
     if (coins >= 500) {
       this.state.flags.giftPatronName = username;
@@ -564,8 +644,19 @@ export class StoryManager {
         if (this.cinemaMode === 'golden_short') {
           this.beginCinemaStep(0);
         } else {
-          this.beginIntroDialogue();
+          this.enterCardWithTransitionAndIntro(true);
         }
+      }
+    } else if (this.phase === 'transition') {
+      this.phaseTimerSec -= dt;
+      if (this.phaseTimerSec <= 0) {
+        this.checkCharacterSpotlightOrBeginIntro();
+      }
+    } else if (this.phase === 'char_intro') {
+      this.phaseTimerSec -= dt;
+      if (this.phaseTimerSec <= 0) {
+        this.activeCharIntro = null;
+        this.beginIntroDialogue();
       }
     } else if (this.phase === 'scene_intro' || this.phase === 'scene_aftermath') {
       this.phaseTimerSec -= dt;
@@ -596,7 +687,15 @@ export class StoryManager {
   }
 
   public forceResolveNow(forcedSide?: 'left' | 'right'): void {
-    if (this.phase === 'scene_intro') {
+    if (this.phase === 'title') {
+      if (this.cinemaMode === 'golden_short') this.beginCinemaStep(0);
+      else this.enterCardWithTransitionAndIntro(true);
+    } else if (this.phase === 'transition') {
+      this.checkCharacterSpotlightOrBeginIntro();
+    } else if (this.phase === 'char_intro') {
+      this.activeCharIntro = null;
+      this.beginIntroDialogue();
+    } else if (this.phase === 'scene_intro') {
       if (forcedSide) {
         this.currentDialogueBeat = null;
         this.activeDialogueQueue = [];
@@ -720,7 +819,13 @@ export class StoryManager {
       });
     }
 
-    this.pendingCutsceneAfterOutcome = choice.triggerCutscene ?? null;
+    this.pendingCutscenes = [];
+    if (choice.triggerCutscene) {
+      this.pendingCutscenes.push(choice.triggerCutscene);
+    }
+    if (choice.followUpCutscene) {
+      this.pendingCutscenes.push(choice.followUpCutscene);
+    }
     this.callbacks.onChoiceResolved?.(winner, choice);
 
     if (skipOutcomeOverlay) {
@@ -738,9 +843,8 @@ export class StoryManager {
   }
 
   private advanceAfterAftermath(): void {
-    if (this.pendingCutsceneAfterOutcome) {
-      this.activeCutscene = this.pendingCutsceneAfterOutcome;
-      this.pendingCutsceneAfterOutcome = null;
+    if (this.pendingCutscenes.length > 0) {
+      this.activeCutscene = this.pendingCutscenes.shift() ?? null;
       this.phase = 'cutscene';
       this.phaseTimerSec = this.cinemaMode === 'golden_short' ? 3.5 : 5.8;
       this.callbacks.onPhaseChange?.('cutscene');
@@ -750,6 +854,13 @@ export class StoryManager {
   }
 
   private advanceAfterCutscene(): void {
+    if (this.pendingCutscenes.length > 0) {
+      this.activeCutscene = this.pendingCutscenes.shift() ?? null;
+      this.phase = 'cutscene';
+      this.phaseTimerSec = this.cinemaMode === 'golden_short' ? 3.5 : 5.8;
+      this.callbacks.onPhaseChange?.('cutscene');
+      return;
+    }
     this.activeCutscene = null;
 
     if (this.cinemaMode === 'golden_short') {
@@ -826,7 +937,7 @@ export class StoryManager {
     this.currentCard = this.pickNextCard();
     this.state.location = this.currentCard.location;
     this.state.timeOfDay = this.currentCard.timeOfDay;
-    this.beginIntroDialogue();
+    this.enterCardWithTransitionAndIntro(false);
   }
 
   private startVotingPhase(): void {

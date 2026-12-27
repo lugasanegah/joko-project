@@ -1,6 +1,17 @@
 import { SoundEngine, type BgmTrack } from '../audio/SoundEngine';
 import { StoryManager, type CinemaMode } from '../story/StoryManager';
-import { KEY_OBJECTS, type CutsceneId, type KeyObjectId, type LocationId, type NpcId, type StoryChoice, type TimeOfDay } from '../story/types';
+import {
+  KEY_OBJECTS,
+  type ActorSpriteId,
+  type CutsceneId,
+  type HeroPose,
+  type KeyObjectId,
+  type LocationId,
+  type NpcId,
+  type SceneActor,
+  type StoryChoice,
+  type TimeOfDay,
+} from '../story/types';
 import type { ChatEventPayload, GiftEventPayload, LikeEventPayload } from '../types';
 
 export interface RecordedAudioEvent {
@@ -9,7 +20,7 @@ export interface RecordedAudioEvent {
   value: string;
 }
 
-export type HeroPose = 'idle' | 'walk' | 'cheer' | 'shock';
+export type { HeroPose };
 
 interface LeafParticle {
   x: number;
@@ -53,7 +64,11 @@ const LOCATION_LABELS: Record<LocationId, string> = {
   sekolah_desa: 'SEKOLAH DESA',
   kantor_pemda: 'PEMDA SOLO',
   kota_bisnis: 'JAKARTA BISNIS',
+  ruang_vip_hotel: 'RUANG VIP HOTEL',
+  alun_alun_demo: 'ALUN-ALUN DEMO',
   gedung_parlemen: 'PARLEMEN / TV',
+  ruang_sidang_dpr: 'SIDANG DPR / KPK',
+  ruang_ktt_global: 'AULA KTT GLOBAL',
   istana_merdeka: 'ISTANA MERDEKA',
 };
 
@@ -61,15 +76,22 @@ const CUTSCENE_FILES: Record<CutsceneId, string> = {
   cs01_laras_senja: 'cs01-laras-senja.jpg',
   cs02_betrayal_darmo: 'cutscene-betrayal.jpg',
   cs03_preman_pasar: 'cs03-preman-pasar.jpg',
+  cs03b_luka_joko: 'cs03b-luka-joko.jpg',
   cs04_nikah_laras: 'cs04-nikah-laras.jpg',
   cs05_hadiah_dika: 'cs05-hadiah-dika.jpg',
   cs06_deal_hendra: 'cs06-deal-hendra.jpg',
   cs07_tragedi_laras: 'cs07-tragedi-laras.jpg',
   cs08_joko_bangkit: 'cs08-joko-bangkit.jpg',
+  cs08b_sumpah_rakyat: 'cs08b-sumpah-rakyat.jpg',
   cs09_skandal_kpk: 'cs09-skandal-kpk.jpg',
   cs10_debat_nasional: 'cs10-debat-nasional.jpg',
   cs11_kudeta_malam: 'cs11-kudeta-malam.jpg',
   cs12_ending_epic: 'cs12-ending-epic.jpg',
+  cs13_demo_mahasiswa: 'cs13-demo-mahasiswa.jpg',
+  cs14_sidang_dpr: 'cs14-sidang-dpr.jpg',
+  cs15_penyidik_kpk: 'cs15-penyidik-kpk.jpg',
+  cs16_warga_nonton_tv: 'cs16-warga-nonton-tv.jpg',
+  cs17_diplomasi_global: 'cs17-diplomasi-global.jpg',
 };
 
 const LOCATION_BG_FILES: Partial<Record<LocationId, string>> = {
@@ -78,8 +100,59 @@ const LOCATION_BG_FILES: Partial<Record<LocationId, string>> = {
   sekolah_desa: 'bg-sekolah-desa.jpg',
   kantor_pemda: 'bg-kantor-pemda.jpg',
   kota_bisnis: 'bg-kota-bisnis.jpg',
+  ruang_vip_hotel: 'bg-ruang-vip-hotel.jpg',
+  alun_alun_demo: 'bg-alun-alun-demo.jpg',
   gedung_parlemen: 'bg-gedung-parlemen.jpg',
+  ruang_sidang_dpr: 'bg-ruang-sidang-dpr.jpg',
+  ruang_ktt_global: 'bg-ruang-ktt-global.jpg',
   istana_merdeka: 'bg-istana-merdeka.jpg',
+};
+
+const LOCATION_BG_FALLBACKS: Partial<Record<LocationId, LocationId>> = {
+  ruang_vip_hotel: 'kota_bisnis',
+  alun_alun_demo: 'kantor_pemda',
+  ruang_sidang_dpr: 'gedung_parlemen',
+  ruang_ktt_global: 'istana_merdeka',
+};
+
+const V2_EXTRA_SPRITES: Record<string, string> = {
+  'npc-karto_solo': 'npc-karto-solo.png',
+  'npc-mpus': 'npc-mpus.png',
+  'npc-mpus_happy': 'npc-mpus-happy.png',
+  'npc-laras_blush': 'npc-laras-blush.png',
+  'npc-laras_happy': 'npc-laras-happy.png',
+  'npc-laras_worried': 'npc-laras-worried.png',
+  'npc-jago_attack': 'npc-jago-attack.png',
+  'npc-preman_1': 'npc-preman-1.png',
+  'npc-preman_2': 'npc-preman-2.png',
+  'npc-warga_1': 'npc-warga-1.png',
+  'npc-warga_2': 'npc-warga-2.png',
+  'npc-warga_3': 'npc-warga-3.png',
+  'npc-anak_sekolah_1': 'npc-anak-sekolah-1.png',
+  'npc-anak_sekolah_2': 'npc-anak-sekolah-2.png',
+  'npc-mahasiswa_1': 'npc-mahasiswa-1.png',
+  'npc-mahasiswa_2': 'npc-mahasiswa-2.png',
+  'npc-penyidik': 'npc-penyidik.png',
+  'npc-politisi': 'npc-politisi.png',
+  'npc-pengawal': 'npc-pengawal.png',
+  'joko-angry': 'joko-angry.png',
+  'joko-hurt': 'joko-hurt.png',
+  'joko-fallen': 'joko-fallen.png',
+};
+
+const STAGE_X = 28;
+const STAGE_Y = 264;
+const STAGE_W = 1024;
+const STAGE_H = 686;
+const GROUND_Y: Record<'back' | 'mid' | 'front', number> = {
+  back: 842,
+  mid: 880,
+  front: 922,
+};
+const DEPTH_SCALE: Record<'back' | 'mid' | 'front', number> = {
+  back: 0.74,
+  mid: 0.86,
+  front: 1.0,
 };
 
 const CAREER_LABELS: Record<string, string> = {
@@ -147,10 +220,16 @@ export class GameEngine {
     this.story = new StoryManager(
       {
         onPhaseChange: (phase) => {
-          this.flashAlpha = phase === 'cutscene' || phase === 'ending' ? 0.72 : phase === 'title' ? 0 : 0.25;
+          this.flashAlpha = phase === 'cutscene' || phase === 'ending' ? 0.65 : phase === 'title' || phase === 'transition' ? 0 : 0.22;
           if (phase === 'title') {
             this.recordAudio('bgm', 'desa_senja');
             this.sound.setTrack('desa_senja');
+          } else if (phase === 'transition' || phase === 'char_intro') {
+            this.typewriterChars = 0;
+            this.lastBlipChar = 0;
+            this.sound.playNpcNotice();
+            this.recordAudio('sfx', 'npc_notice');
+            this.syncBgmToStory();
           } else if (phase === 'cutscene') {
             this.typewriterChars = 0;
             this.lastBlipChar = 0;
@@ -319,6 +398,10 @@ export class GameEngine {
       manifest[`item-${itemId}`] = `/assets/hd-pixel/item-${itemId}.png`;
     }
 
+    for (const [key, fname] of Object.entries(V2_EXTRA_SPRITES)) {
+      manifest[key] = `/assets/hd-pixel/${fname}`;
+    }
+
     // Auto-discover optional custom Pixel Tarot Card Backs (#28), Bonus Cover Art, & all 36 Dedicated Ending Arts!
     manifest.tarotBackLeft = '/assets/hd-pixel/tarot-back-left.png';
     manifest.tarotBackRight = '/assets/hd-pixel/tarot-back-right.png';
@@ -342,6 +425,13 @@ export class GameEngine {
   }
 
   private getHeroSprite(pose: HeroPose): HTMLImageElement | null {
+    if (pose === 'angry' || pose === 'hurt' || pose === 'fallen') {
+      const actionImg = this.getReadyImage(`joko-${pose}`);
+      if (actionImg) return actionImg;
+    }
+    const basePose: 'idle' | 'walk' | 'cheer' | 'shock' =
+      pose === 'angry' || pose === 'hurt' || pose === 'fallen' ? 'shock' : pose;
+
     const career = this.story.state.career;
     const careerKey =
       career === 'tangan_besi'
@@ -350,18 +440,55 @@ export class GameEngine {
           ? career
           : null;
     if (careerKey) {
-      const evolved = this.getReadyImage(`joko-${careerKey}-${pose}`);
+      const evolved = this.getReadyImage(`joko-${careerKey}-${basePose}`);
       if (evolved) return evolved;
     }
     const fallbackKey =
-      pose === 'walk'
+      basePose === 'walk'
         ? 'bagasWalk'
-        : pose === 'cheer'
+        : basePose === 'cheer'
           ? 'bagasCheer'
-          : pose === 'shock'
+          : basePose === 'shock'
             ? 'bagasShock'
             : 'bagasIdle';
     return this.getReadyImage(fallbackKey);
+  }
+
+  private getActorSprite(spriteId: ActorSpriteId): HTMLImageElement | null {
+    const direct = this.getReadyImage(`npc-${spriteId}`);
+    if (direct) return direct;
+    if (spriteId === 'karto_solo' || spriteId === 'mpus' || spriteId === 'mpus_happy') {
+      return this.getReadyImage('npc-karto');
+    }
+    if (spriteId === 'laras_blush' || spriteId === 'laras_happy' || spriteId === 'laras_worried') {
+      return this.getReadyImage('npc-laras');
+    }
+    if (spriteId === 'jago_attack' || spriteId === 'preman_1' || spriteId === 'preman_2') {
+      return this.getReadyImage('npc-jago');
+    }
+    if (spriteId === 'warga_1' || spriteId === 'warga_2' || spriteId === 'warga_3') {
+      return this.getReadyImage('npc-darmi');
+    }
+    if (spriteId === 'anak_sekolah_1' || spriteId === 'anak_sekolah_2') {
+      return this.getReadyImage('npc-dika');
+    }
+    if (spriteId === 'mahasiswa_1' || spriteId === 'mahasiswa_2') {
+      return this.getReadyImage('npc-raka');
+    }
+    if (spriteId === 'penyidik') {
+      return this.getReadyImage('npc-sari');
+    }
+    if (spriteId === 'politisi' || spriteId === 'pengawal') {
+      return this.getReadyImage('npc-hendra');
+    }
+    return null;
+  }
+
+  private getLocationBg(loc: LocationId): HTMLImageElement | null {
+    const direct = this.getReadyImage(`bg-${loc}`);
+    if (direct) return direct;
+    const fb = LOCATION_BG_FALLBACKS[loc];
+    return fb ? this.getReadyImage(`bg-${fb}`) : null;
   }
 
   private initAmbientEffects(): void {
@@ -500,7 +627,11 @@ export class GameEngine {
       this.activeToastTimer = Math.max(0, this.activeToastTimer - dt);
     }
 
-    if (this.story.phase === 'cutscene' && this.story.activeCutscene) {
+    if (this.story.phase === 'transition' && this.story.activeTransition) {
+      this.typewriterChars += dt * 78;
+    } else if (this.story.phase === 'char_intro' && this.story.activeCharIntro) {
+      this.typewriterChars += dt * 84;
+    } else if (this.story.phase === 'cutscene' && this.story.activeCutscene) {
       const rate = this.story.cinemaMode === 'golden_short' ? 68 : 40;
       this.typewriterChars += dt * rate;
       const idx = Math.floor(this.typewriterChars);
@@ -612,6 +743,10 @@ export class GameEngine {
 
     if (this.story.phase === 'title') {
       this.renderCinemaTitleCard(ctx, width, height);
+    } else if (this.story.phase === 'transition' && this.story.activeTransition) {
+      this.renderTransitionScreen(ctx, width, height);
+    } else if (this.story.phase === 'char_intro' && this.story.activeCharIntro) {
+      this.renderCharacterIntroScreen(ctx, width, height);
     } else if (this.story.phase === 'cutscene' && this.story.activeCutscene) {
       this.renderCutscene1on1(ctx, width, height);
     } else if (this.story.phase === 'ending' && this.story.activeEnding) {
@@ -654,25 +789,167 @@ export class GameEngine {
     ctx.restore();
   }
 
-  private renderTimeOfDayTint(ctx: CanvasRenderingContext2D, width: number, height: number, tod: TimeOfDay): void {
+  private renderTimeOfDayTint(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    tod: TimeOfDay,
+    ox = 0,
+    oy = 0,
+  ): void {
     if (tod === 'pagi') {
       ctx.fillStyle = 'rgba(255, 244, 200, 0.12)';
-      ctx.fillRect(0, 0, width, height);
+      ctx.fillRect(ox, oy, width, height);
     } else if (tod === 'malam') {
-      ctx.fillStyle = 'rgba(12, 18, 52, 0.48)';
-      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = 'rgba(12, 18, 52, 0.44)';
+      ctx.fillRect(ox, oy, width, height);
     } else if (tod === 'hujan') {
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.52)';
-      ctx.fillRect(0, 0, width, height);
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.48)';
+      ctx.fillRect(ox, oy, width, height);
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.58)';
       ctx.lineWidth = 3;
       ctx.beginPath();
       for (const drop of this.rain) {
-        ctx.moveTo(drop.x, drop.y);
-        ctx.lineTo(drop.x - 8, drop.y + drop.len);
+        const rx = ox + (drop.x % width);
+        const ry = oy + (drop.y % height);
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - 8, ry + drop.len);
       }
       ctx.stroke();
     }
+  }
+
+  private buildSceneCast(): SceneActor[] {
+    const card = this.story.currentCard;
+    if (card.sceneCast && card.sceneCast.length > 0) {
+      return card.sceneCast;
+    }
+
+    const beat = this.story.currentDialogueBeat;
+    const activeSpeaker =
+      beat?.speakerId && beat.speakerId !== 'joko' && beat.speakerId !== 'narrator'
+        ? beat.speakerId
+        : card.speakerId !== 'joko' && card.speakerId !== 'narrator'
+          ? card.speakerId
+          : null;
+
+    const loc = this.story.state.location;
+    const actors: SceneActor[] = [];
+
+    if (card.id === 'act6_s33_kudeta_tengah_malam') {
+      actors.push(
+        { spriteId: 'pengawal', x: 925, depth: 'back', facing: 'left', bobOffset: 0.3 },
+        { spriteId: 'politisi', x: 850, depth: 'back', facing: 'left', bobOffset: 1.4 },
+        { spriteId: 'hendra', npcId: 'hendra', x: 775, depth: 'mid', facing: 'left', bobOffset: 2.1 },
+        { spriteId: 'retno', npcId: 'retno', x: 675, depth: 'front', facing: 'left', bobOffset: 0.7 },
+      );
+      return actors;
+    }
+
+    if (loc === 'pasar_solo') {
+      actors.push(
+        { spriteId: 'warga_1', x: 145, depth: 'back', facing: 'right', bobOffset: 0.4 },
+        { spriteId: 'warga_2', x: 560, depth: 'back', facing: 'left', bobOffset: 1.8 },
+      );
+      if (card.id.includes('preman') || card.id.includes('konfrontasi') || activeSpeaker === 'jago' || activeSpeaker === 'hendra') {
+        actors.push(
+          { spriteId: 'preman_1', x: 895, depth: 'mid', facing: 'left', bobOffset: 0.9 },
+          { spriteId: 'preman_2', x: 810, depth: 'back', facing: 'left', bobOffset: 2.3 },
+          {
+            spriteId: beat?.npcExpression ?? (activeSpeaker === 'jago' ? 'jago_attack' : activeSpeaker ?? 'jago'),
+            npcId: activeSpeaker ?? 'jago',
+            x: 715,
+            depth: 'front',
+            facing: 'left',
+            bobOffset: 0.2,
+          },
+        );
+      } else if (activeSpeaker) {
+        actors.push({ spriteId: beat?.npcExpression ?? activeSpeaker, npcId: activeSpeaker, x: 740, depth: 'front', facing: 'left' });
+      }
+      return actors;
+    }
+
+    if (loc === 'sekolah_desa') {
+      actors.push(
+        { spriteId: 'anak_sekolah_1', x: 585, depth: 'back', facing: 'left', bobOffset: 0.5 },
+        { spriteId: 'anak_sekolah_2', x: 890, depth: 'mid', facing: 'left', bobOffset: 1.7 },
+        { spriteId: 'dika', npcId: 'dika', x: 705, depth: 'front', facing: 'left', bobOffset: 0.1 },
+      );
+      if (activeSpeaker && activeSpeaker !== 'dika') {
+        actors.push({ spriteId: activeSpeaker, npcId: activeSpeaker, x: 830, depth: 'front', facing: 'left', bobOffset: 1.2 });
+      }
+      return actors;
+    }
+
+    if (loc === 'alun_alun_demo' || card.id.includes('mahasiswa') || card.id.includes('demo')) {
+      actors.push(
+        { spriteId: 'mahasiswa_1', x: 895, depth: 'back', facing: 'left', bobOffset: 0.2 },
+        { spriteId: 'mahasiswa_2', x: 825, depth: 'mid', facing: 'left', bobOffset: 1.5 },
+        { spriteId: 'raka', npcId: 'raka', x: 705, depth: 'front', facing: 'left', bobOffset: 0.8 },
+      );
+      return actors;
+    }
+
+    if (loc === 'ruang_sidang_dpr' || card.id === 'act5_s25_skandal_kpk_sari') {
+      actors.push(
+        { spriteId: 'warga_3', x: 155, depth: 'back', facing: 'right', bobOffset: 0.4 },
+        { spriteId: 'penyidik', npcId: 'penyidik', x: 590, depth: 'mid', facing: 'left', bobOffset: 1.1 },
+        { spriteId: 'slamet', npcId: 'slamet', x: 870, depth: 'mid', facing: 'left', bobOffset: 2.0 },
+        { spriteId: 'sari', npcId: 'sari', x: 740, depth: 'front', facing: 'left', bobOffset: 0.5 },
+      );
+      return actors;
+    }
+
+    if (loc === 'ruang_ktt_global' || activeSpeaker === 'trump' || activeSpeaker === 'xi' || activeSpeaker === 'putin') {
+      actors.push(
+        { spriteId: 'xi', npcId: 'xi', x: 895, depth: 'mid', facing: 'left', bobOffset: 0.6 },
+        { spriteId: 'putin', npcId: 'putin', x: 805, depth: 'mid', facing: 'left', bobOffset: 1.8 },
+        { spriteId: 'trump', npcId: 'trump', x: 695, depth: 'front', facing: 'left', bobOffset: 0.2 },
+      );
+      return actors;
+    }
+
+    if (loc === 'ruang_vip_hotel') {
+      actors.push(
+        { spriteId: 'slamet', npcId: 'slamet', x: 855, depth: 'mid', facing: 'left', bobOffset: 1.4 },
+        { spriteId: 'hendra', npcId: 'hendra', x: 720, depth: 'front', facing: 'left', bobOffset: 0.3 },
+      );
+      return actors;
+    }
+
+    if (loc === 'solo_sawah') {
+      if (activeSpeaker === 'karto' || card.id === 'act1_s1_warisan_bapak') {
+        actors.push(
+          { spriteId: 'karto_solo', npcId: 'karto', x: 735, depth: 'front', facing: 'left', bobOffset: 0.4 },
+          { spriteId: 'mpus', npcId: 'mpus', x: 595, depth: 'front', facing: 'left', scale: 0.58, bobOffset: 2.1 },
+        );
+        return actors;
+      }
+      if (activeSpeaker === 'laras') {
+        const expr: ActorSpriteId =
+          beat?.npcExpression ?? (card.id.includes('senja') ? 'laras_blush' : 'laras');
+        actors.push({ spriteId: expr, npcId: 'laras', x: 730, depth: 'front', facing: 'left', bobOffset: 0.6 });
+        if (this.story.state.flags.adoptedCat) {
+          actors.push({ spriteId: 'mpus', npcId: 'mpus', x: 565, depth: 'front', facing: 'left', scale: 0.55, bobOffset: 1.9 });
+        }
+        return actors;
+      }
+    }
+
+    if (activeSpeaker) {
+      let expr: ActorSpriteId = beat?.npcExpression ?? activeSpeaker;
+      if (activeSpeaker === 'laras' && !beat?.npcExpression) {
+        if (card.id.includes('nikah')) expr = 'laras_happy';
+        else if (card.id.includes('teror')) expr = 'laras_worried';
+        else if (card.id.includes('senja')) expr = 'laras_blush';
+      }
+      actors.push({ spriteId: expr, npcId: activeSpeaker, x: 745, depth: 'front', facing: 'left', bobOffset: 0.7 });
+    }
+    if (loc === 'kampung_tetangga' && activeSpeaker !== 'darmi') {
+      actors.push({ spriteId: 'warga_1', x: 885, depth: 'back', facing: 'left', bobOffset: 1.9 });
+    }
+    return actors;
   }
 
   private renderGameplay25D(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -680,182 +957,224 @@ export class GameEngine {
     const midVillage = this.images.layerMidVillage;
     const fgOverlay = this.images.layerForeground;
     const px = this.parallaxX;
+    const loc = this.story.state.location;
 
-    ctx.fillStyle = '#181024';
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+    bgGrad.addColorStop(0, '#0f0a1c');
+    bgGrad.addColorStop(0.5, '#19112b');
+    bgGrad.addColorStop(1, '#0b0714');
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    const customLocBg = this.getReadyImage(`bg-${this.story.state.location}`);
+    this.drawPixelCard(
+      ctx,
+      STAGE_X - 6,
+      STAGE_Y - 6,
+      STAGE_W + 12,
+      STAGE_H + 12,
+      '#120c1c',
+      '#ffd166',
+      '#3c2a56',
+      '#ffd166',
+    );
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(STAGE_X, STAGE_Y, STAGE_W, STAGE_H);
+    ctx.clip();
+
+    const customLocBg = this.getLocationBg(loc);
     if (customLocBg) {
       const coverScale =
-        Math.max(width / customLocBg.naturalWidth, height / customLocBg.naturalHeight) * 1.12;
+        Math.max(STAGE_W / customLocBg.naturalWidth, STAGE_H / customLocBg.naturalHeight) * 1.08;
       const drawW = customLocBg.naturalWidth * coverScale;
       const drawH = customLocBg.naturalHeight * coverScale;
-      const maxPan = Math.max(40, (drawW - width) * 0.42);
-      const drawX = (width - drawW) * 0.5 - px * Math.min(120, maxPan);
-      const drawY = (height - drawH) * 0.5 - 40;
+      const maxPan = Math.max(24, (drawW - STAGE_W) * 0.44);
+      const drawX = STAGE_X + (STAGE_W - drawW) * 0.5 - px * Math.min(72, maxPan);
+      const drawY = STAGE_Y + STAGE_H - drawH + Math.min(48, (drawH - STAGE_H) * 0.32);
       ctx.drawImage(customLocBg, drawX, drawY, drawW, drawH);
     } else {
       if (farSky?.complete && farSky.naturalWidth > 0) {
-        const farH = height * 0.56;
+        const farH = STAGE_H * 0.72;
         const farW = (farSky.naturalWidth / farSky.naturalHeight) * farH;
-        const farX = (width - farW) * 0.5 + 60 - px * 88;
-        ctx.drawImage(farSky, farX, 30, farW, farH);
+        const farX = STAGE_X + (STAGE_W - farW) * 0.5 - px * 42;
+        ctx.drawImage(farSky, farX, STAGE_Y, farW, farH);
       }
 
-      let midW = width + 180;
-      let midH = height;
-      let midX = -90;
-      let midY = 0;
       if (midVillage?.complete && midVillage.naturalWidth > 0) {
-        midW = width + 180;
-        midH = (midVillage.naturalHeight / midVillage.naturalWidth) * midW;
-        midX = (width - midW) * 0.5 - px * 110;
-        midY = height - midH - 210;
+        const midW = STAGE_W + 140;
+        const midH = (midVillage.naturalHeight / midVillage.naturalWidth) * midW;
+        const midX = STAGE_X + (STAGE_W - midW) * 0.5 - px * 68;
+        const midY = STAGE_Y + STAGE_H - midH + 22;
         ctx.drawImage(midVillage, midX, midY, midW, midH);
-      }
 
-      const glowPulse = 0.25 + Math.sin(this.elapsed * 5.2) * 0.06;
-      const lx = midX + midW * 0.69;
-      const ly = midY + midH * 0.61;
-      const lanternGrad = ctx.createRadialGradient(lx, ly, 12, lx, ly, 210);
-      lanternGrad.addColorStop(0, `rgba(255, 200, 90, ${glowPulse})`);
-      lanternGrad.addColorStop(1, 'rgba(255, 160, 40, 0)');
-      ctx.fillStyle = lanternGrad;
-      ctx.fillRect(0, 0, width, height);
+        const glowPulse = 0.24 + Math.sin(this.elapsed * 5.2) * 0.05;
+        const lx = midX + midW * 0.69;
+        const ly = midY + midH * 0.61;
+        const lanternGrad = ctx.createRadialGradient(lx, ly, 10, lx, ly, 160);
+        lanternGrad.addColorStop(0, `rgba(255, 200, 90, ${glowPulse})`);
+        lanternGrad.addColorStop(1, 'rgba(255, 160, 40, 0)');
+        ctx.fillStyle = lanternGrad;
+        ctx.fillRect(STAGE_X, STAGE_Y, STAGE_W, STAGE_H);
+      }
     }
 
-    const activeBeatSpeaker = this.story.currentDialogueBeat?.speakerId;
-    const speakerId =
-      activeBeatSpeaker && activeBeatSpeaker !== 'joko' && activeBeatSpeaker !== 'narrator'
-        ? activeBeatSpeaker
-        : this.story.currentCard.speakerId;
-    if (speakerId !== 'joko' && speakerId !== 'narrator') {
-      const npcImg = this.getReadyImage(`npc-${speakerId}`);
-      if (npcImg) {
-        const npcX = 760 - px * 135;
-        const npcFootY = 976;
-        const npcBob = Math.sin(this.elapsed * 4.2 + 1.1) * 5;
-        ctx.fillStyle = 'rgba(20, 12, 28, 0.42)';
-        ctx.beginPath();
-        ctx.ellipse(npcX, npcFootY, 72, 18, 0, 0, Math.PI * 2);
-        ctx.fill();
+    const floorGrad = ctx.createLinearGradient(0, STAGE_Y + STAGE_H - 130, 0, STAGE_Y + STAGE_H);
+    floorGrad.addColorStop(0, 'rgba(12, 8, 22, 0)');
+    floorGrad.addColorStop(1, 'rgba(12, 8, 22, 0.44)');
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(STAGE_X, STAGE_Y + STAGE_H - 130, STAGE_W, 130);
 
-        const nh = 335;
-        const nw = (npcImg.naturalWidth / npcImg.naturalHeight) * nh;
-        ctx.save();
-        ctx.translate(npcX, npcFootY - npcBob);
-        // Flip NPC horizontally so they face Joko (who stands on the left facing right!)
-        ctx.scale(-1, 1);
-        ctx.drawImage(npcImg, -nw / 2, -nh, nw, nh);
-        ctx.restore();
-      }
+    const beatSpeaker = this.story.currentDialogueBeat?.speakerId;
+    const cast = this.buildSceneCast();
+    const depthOrder: Record<'back' | 'mid' | 'front', number> = { back: 0, mid: 1, front: 2 };
+    const sortedCast = [...cast].sort((a, b) => depthOrder[a.depth] - depthOrder[b.depth]);
+
+    for (const actor of sortedCast.filter((a) => a.depth !== 'front')) {
+      this.drawStageActor(ctx, actor, px, beatSpeaker);
     }
 
     const sprite = this.getHeroSprite(this.heroPose);
-    const heroDrawX = this.heroX - px * 145;
-    const footY = 980;
+    const heroDrawX = Math.max(STAGE_X + 120, Math.min(STAGE_X + STAGE_W - 140, this.heroX - 45 - px * 65));
+    const heroFootY = GROUND_Y.front;
+    const isJokoSpeaking = beatSpeaker === 'joko';
     const bob =
       this.heroPose === 'cheer'
-        ? Math.abs(Math.sin(this.elapsed * 11)) * 28
+        ? Math.abs(Math.sin(this.elapsed * 11)) * 22
         : this.heroPose === 'walk'
-          ? Math.abs(Math.sin(this.elapsed * 10)) * 14
-          : this.heroPose === 'shock'
-            ? Math.abs(Math.sin(this.elapsed * 20)) * 10
-            : Math.sin(this.elapsed * 3.5) * 4;
+          ? Math.abs(Math.sin(this.elapsed * 10)) * 12
+          : this.heroPose === 'shock' || this.heroPose === 'hurt'
+            ? Math.abs(Math.sin(this.elapsed * 20)) * 8
+            : isJokoSpeaking
+              ? Math.abs(Math.sin(this.elapsed * 7.5)) * 7
+              : Math.sin(this.elapsed * 3.5) * 3;
 
-    ctx.fillStyle = 'rgba(20, 12, 28, 0.45)';
+    ctx.fillStyle = 'rgba(14, 8, 24, 0.52)';
     ctx.beginPath();
-    ctx.ellipse(heroDrawX, footY, 78, 20, 0, 0, Math.PI * 2);
+    ctx.ellipse(heroDrawX, heroFootY - 4, 68, 16, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (sprite) {
-      const targetH = 335;
+      const targetH = this.heroPose === 'fallen' ? 215 : 275;
       const targetW = (sprite.naturalWidth / sprite.naturalHeight) * targetH;
-      const stretchX = 1 + Math.sin(this.elapsed * 6) * 0.015;
+      const stretchX = 1 + Math.sin(this.elapsed * 6) * 0.012;
       const stretchY = 1 / stretchX;
 
       ctx.save();
-      ctx.translate(heroDrawX, footY - bob);
+      ctx.translate(heroDrawX, heroFootY - bob);
       ctx.scale((this.heroFacingLeft ? -1 : 1) * stretchX, stretchY);
       ctx.drawImage(sprite, -targetW / 2, -targetH, targetW, targetH);
       ctx.restore();
     }
 
-    // Time of Day Atmospheric Tint + Pixel Rain
-    this.renderTimeOfDayTint(ctx, width, height, this.story.state.timeOfDay);
+    for (const actor of sortedCast.filter((a) => a.depth === 'front')) {
+      this.drawStageActor(ctx, actor, px, beatSpeaker);
+    }
 
-    // LAYER 4 (1.60x): Foreground Fence + Grass + Golden Rice Stalks along bottom
-    if (fgOverlay?.complete && fgOverlay.naturalWidth > 0) {
-      const fgW = width * 1.6;
+    this.renderTimeOfDayTint(ctx, STAGE_W, STAGE_H, this.story.state.timeOfDay, STAGE_X, STAGE_Y);
+
+    const isRural = loc === 'solo_sawah' || loc === 'kampung_tetangga';
+    if (isRural && fgOverlay?.complete && fgOverlay.naturalWidth > 0) {
+      const fgW = STAGE_W * 1.24;
       const fgH = (fgOverlay.naturalHeight / fgOverlay.naturalWidth) * fgW;
-      const fgX = (width - fgW) * 0.5 - px * 320;
-      const fgY = height - fgH + 45;
+      const fgX = STAGE_X + (STAGE_W - fgW) * 0.5 - px * 110;
+      const fgY = STAGE_Y + STAGE_H - fgH * 0.55;
       ctx.drawImage(fgOverlay, fgX, fgY, fgW, fgH);
     }
 
-    // LAYER 5 (1.90x): Drifting golden pixel leaves
     for (const leaf of this.leaves) {
-      const x = leaf.x - px * 190 * leaf.depth;
+      const lx = STAGE_X + (((leaf.x - px * 90 * leaf.depth) % STAGE_W) + STAGE_W) % STAGE_W;
+      const ly = STAGE_Y + (leaf.y % STAGE_H);
       ctx.save();
-      ctx.translate(x, leaf.y);
+      ctx.translate(lx, ly);
       ctx.rotate(leaf.rot);
       ctx.fillStyle = leaf.color;
-      ctx.globalAlpha = 0.8;
-      ctx.fillRect(-leaf.size / 2, -leaf.size / 4, leaf.size, leaf.size * 0.55);
+      ctx.globalAlpha = 0.78;
+      ctx.fillRect(-leaf.size / 2, -leaf.size / 4, leaf.size * 0.85, leaf.size * 0.45);
       ctx.restore();
     }
 
-    // --- PIXEL RPG STORY UI OVERLAY (A Space for the Unbound Aesthetic!) ---
-    this.renderTopHudAndObjects(ctx, width);
+    ctx.restore();
+
+    this.renderTopHud(ctx, width);
     if (this.story.phase === 'scene_intro' || this.story.phase === 'scene_aftermath') {
       this.renderStoryDialogueBox(ctx, width);
     } else {
       this.renderDialogueAndChoiceCards(ctx, width);
     }
+    this.renderBottomLivePanel(ctx, width);
+  }
+
+  private drawStageActor(
+    ctx: CanvasRenderingContext2D,
+    actor: SceneActor,
+    px: number,
+    beatSpeaker?: string,
+  ): void {
+    const img = this.getActorSprite(actor.spriteId);
+    if (!img) return;
+    const parallaxFactor = actor.depth === 'back' ? 35 : actor.depth === 'mid' ? 50 : 65;
+    const drawX = actor.x - px * parallaxFactor;
+    const footY = GROUND_Y[actor.depth];
+    const scale = DEPTH_SCALE[actor.depth] * (actor.scale ?? 1);
+    const isSpeaking = Boolean(actor.npcId && beatSpeaker && actor.npcId === beatSpeaker);
+    const bob = isSpeaking
+      ? Math.abs(Math.sin(this.elapsed * 8 + (actor.bobOffset ?? 0))) * 10
+      : Math.sin(this.elapsed * 3.8 + (actor.bobOffset ?? 0)) * 3.5;
+
+    ctx.fillStyle = actor.depth === 'back' ? 'rgba(14, 8, 24, 0.34)' : 'rgba(14, 8, 24, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(drawX, footY - 4, 58 * scale, 14 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const nh = 272 * scale;
+    const nw = (img.naturalWidth / img.naturalHeight) * nh;
+    ctx.save();
+    ctx.translate(drawX, footY - bob);
+    if (actor.depth === 'back') ctx.globalAlpha = 0.9;
+    const flipX = actor.facing === 'right' ? 1 : -1;
+    ctx.scale(flipX, 1);
+    ctx.drawImage(img, -nw / 2, -nh, nw, nh);
+    ctx.restore();
   }
 
   private renderStoryDialogueBox(ctx: CanvasRenderingContext2D, width: number): void {
     const beat = this.story.currentDialogueBeat;
     if (!beat) return;
-    const pad = 48;
-    const boxY = 1130;
-    const boxH = 310;
+    const pad = 34;
+    const boxY = 988;
+    const boxH = 356;
 
-    // Special stealth/whisper tint if another NPC is scheming behind the scenes!
     const bgCol = beat.isWhisper ? 'rgba(34, 14, 48, 0.96)' : 'rgba(24, 17, 40, 0.95)';
     const borderCol = beat.isWhisper ? '#c084fc' : beat.speakerId === 'joko' ? '#ffd166' : '#f4a261';
     const tabBg = beat.isWhisper ? '#581c87' : beat.speakerId === 'joko' ? '#1d4ed8' : '#7c2d48';
 
     this.drawPixelCard(ctx, pad, boxY, width - pad * 2, boxH, bgCol, borderCol);
 
-    // Speaker Nameplate Tab
-    const tabW = 560;
-    this.drawPixelCard(ctx, pad + 24, boxY - 34, tabW, 54, tabBg, borderCol);
+    const tabW = 610;
+    this.drawPixelCard(ctx, pad + 20, boxY - 30, tabW, 50, tabBg, borderCol);
     ctx.fillStyle = '#fff7ed';
     ctx.font = '800 22px ui-monospace, monospace';
     ctx.textAlign = 'left';
     const prefix = beat.isWhisper ? '👁️ DI BALIK LAYAR • ' : '';
-    ctx.fillText(`${prefix}${beat.speakerName.toUpperCase()} (${beat.speakerRole})`, pad + 44, boxY, tabW - 36);
+    ctx.fillText(`${prefix}${beat.speakerName.toUpperCase()} (${beat.speakerRole})`, pad + 38, boxY + 2, tabW - 36);
 
-    // Phase & Beat Progress Pill on Top-Right
     const phaseTag =
       this.story.phase === 'scene_intro'
         ? `CERITA ${this.story.dialogueIndex + 1}/${this.story.activeDialogueQueue.length}`
         : `REAKSI ${this.story.dialogueIndex + 1}/${this.story.activeDialogueQueue.length}`;
-    this.drawPixelCard(ctx, width - pad - 244, boxY - 34, 220, 54, '#1b1429', borderCol);
+    this.drawPixelCard(ctx, width - pad - 236, boxY - 30, 216, 50, '#1b1429', borderCol);
     ctx.fillStyle = '#ffd166';
-    ctx.font = '800 21px ui-monospace, monospace';
+    ctx.font = '800 20px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(phaseTag, width - pad - 134, boxY);
+    ctx.fillText(phaseTag, width - pad - 128, boxY + 2);
 
-    // Typewriter Dialogue Text
     const shown = beat.line.slice(0, Math.floor(this.typewriterChars));
     ctx.fillStyle = beat.isWhisper ? '#f3e8ff' : '#fff7ed';
-    ctx.font = beat.isWhisper ? 'italic 600 30px system-ui, sans-serif' : '600 31px system-ui, sans-serif';
+    ctx.font = beat.isWhisper ? 'italic 600 31px system-ui, sans-serif' : '600 32px system-ui, sans-serif';
     ctx.textAlign = 'left';
-    this.drawWrappedText(ctx, shown, pad + 32, boxY + 68, width - pad * 2 - 64, 44);
+    this.drawWrappedText(ctx, shown, pad + 32, boxY + 72, width - pad * 2 - 64, 46);
 
-    // Blinking Continue / Next Prompt
     const blink = Math.floor(this.elapsed * 3) % 2 === 0;
     ctx.fillStyle = blink ? '#ffd166' : 'rgba(255, 209, 102, 0.45)';
     ctx.font = '800 20px ui-monospace, monospace';
@@ -866,48 +1185,28 @@ export class GameEngine {
       this.story.dialogueIndex === this.story.activeDialogueQueue.length - 1
         ? 'SIAPKAN VOTE "1" ATAU "2" ▶'
         : 'LANJUT ▶';
-    ctx.fillText(footerHint, width - pad - 30, boxY + boxH - 26);
-
-    // Consequence Toast right below Dialogue Box during Aftermath!
-    if (this.activeToastTimer > 0 && this.activeToast) {
-      this.drawPixelCard(
-        ctx,
-        pad + 12,
-        boxY + boxH + 24,
-        width - pad * 2 - 24,
-        62,
-        'rgba(20, 15, 32, 0.94)',
-        '#c084fc',
-        '#3b0764',
-        '#e9d5ff',
-      );
-      ctx.fillStyle = '#f3e8ff';
-      ctx.font = '700 21px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(this.activeToast, width / 2, boxY + boxH + 63, width - pad * 2 - 72);
-    }
+    ctx.fillText(footerHint, width - pad - 28, boxY + boxH - 26);
   }
 
-  private renderTopHudAndObjects(ctx: CanvasRenderingContext2D, width: number): void {
+  private renderTopHud(ctx: CanvasRenderingContext2D, width: number): void {
     const s = this.story.state;
-    const pad = 48;
+    const pad = 34;
 
-    // 1. Top Stats Card (y=162..294)
-    this.drawPixelCard(ctx, pad, 162, width - pad * 2, 132, 'rgba(24, 17, 40, 0.92)', '#ffd166');
+    this.drawPixelCard(ctx, pad, 116, width - pad * 2, 126, 'rgba(24, 17, 40, 0.94)', '#ffd166');
     ctx.fillStyle = '#ffd166';
-    ctx.font = '800 22px ui-monospace, monospace';
+    ctx.font = '800 21px ui-monospace, monospace';
     ctx.textAlign = 'left';
     ctx.fillText(
       `BAB ${s.act}/6 • SEC ${s.section}/${s.maxSections} • JOKO (${CAREER_LABELS[s.career] ?? s.career})`,
-      pad + 26,
-      198,
+      pad + 24,
+      150,
     );
     ctx.fillStyle = '#a7f3d0';
     ctx.textAlign = 'right';
     ctx.fillText(
       `${LOCATION_LABELS[s.location]} • END ${s.unlockedEndings.length}/${this.story.getTotalEndingCount()}`,
-      width - pad - 26,
-      198,
+      width - pad - 24,
+      150,
     );
 
     const stats = [
@@ -916,75 +1215,165 @@ export class GameEngine {
       { label: `KUASA ${s.stats.kuasa}`, val: s.stats.kuasa / 100, col: '#38bdf8' },
       { label: `CHAOS ${s.stats.chaos}`, val: s.stats.chaos / 100, col: '#c084fc' },
     ];
-    const colW = (width - pad * 2 - 52) / 4;
+    const colW = (width - pad * 2 - 48) / 4;
     stats.forEach((st, i) => {
-      const sx = pad + 26 + i * colW;
+      const sx = pad + 24 + i * colW;
       ctx.fillStyle = '#fff7ed';
-      ctx.font = '800 21px system-ui, sans-serif';
+      ctx.font = '800 20px system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(st.label, sx, 236);
+      ctx.fillText(st.label, sx, 188);
 
       ctx.fillStyle = '#34284a';
-      ctx.fillRect(sx, 250, colW - 22, 22);
+      ctx.fillRect(sx, 200, colW - 20, 20);
       ctx.strokeStyle = '#120c1c';
       ctx.lineWidth = 3;
-      ctx.strokeRect(sx, 250, colW - 22, 22);
+      ctx.strokeRect(sx, 200, colW - 20, 20);
 
       ctx.fillStyle = st.col;
-      ctx.fillRect(sx + 3, 253, Math.max(0, (colW - 28) * st.val), 16);
+      ctx.fillRect(sx + 3, 203, Math.max(0, (colW - 26) * st.val), 14);
     });
 
-    // 2. Key Objects / Pusaka Bar (y=308..374)
-    this.drawPixelCard(ctx, pad, 308, width - pad * 2, 66, 'rgba(24, 17, 40, 0.88)', '#d9a45b', '#2b1e3e');
-    ctx.fillStyle = '#ffd166';
-    ctx.font = '800 19px ui-monospace, monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText('PUSAKA:', pad + 22, 348);
+    if (this.giftAlert) {
+      const bg = this.giftAlert.isMega ? 'rgba(185, 28, 58, 0.96)' : 'rgba(124, 45, 72, 0.94)';
+      this.drawPixelCard(ctx, pad + 18, 278, width - pad * 2 - 36, 56, bg, '#ffd166', '#7f1d1d', '#fff7ed');
+      ctx.fillStyle = '#fff7ed';
+      ctx.font = '800 22px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(this.giftAlert.text, width / 2, 314, width - pad * 2 - 84);
+    }
+  }
 
-    const slotOrder: KeyObjectId[] = [
+  private renderBottomLivePanel(ctx: CanvasRenderingContext2D, width: number): void {
+    const s = this.story.state;
+    const pad = 34;
+
+    this.drawPixelCard(ctx, pad, 1368, width - pad * 2, 84, 'rgba(20, 14, 34, 0.86)', '#d9a45b', '#2b1e3e');
+    ctx.fillStyle = '#ffd166';
+    ctx.font = '800 18px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('ITEM & PUSAKA CERITA:', pad + 20, 1396);
+
+    const allItems: KeyObjectId[] = [
       'selendang_laras',
       'buku_bapak',
       'sertifikat_sawah',
       'kalung_mpus',
       'flashdisk_bukti',
+      'kunci_sepeda_dika',
       'lencana_jago',
+      'pin_garuda',
     ];
-    let ix = pad + 132;
-    const slotW = 132;
-    for (const id of slotOrder) {
+    const slotW = 114;
+    let ix = pad + 20;
+    for (const id of allItems) {
       const owned = s.inventory.includes(id);
       const meta = KEY_OBJECTS[id];
-      ctx.fillStyle = owned ? '#37244e' : 'rgba(28, 22, 40, 0.78)';
-      ctx.fillRect(ix, 320, slotW, 42);
-      ctx.strokeStyle = owned ? meta.accentColor : '#475569';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(ix, 320, slotW, 42);
+      ctx.fillStyle = owned ? '#37244e' : 'rgba(24, 18, 36, 0.72)';
+      ctx.fillRect(ix, 1404, slotW, 34);
+      ctx.strokeStyle = owned ? meta.accentColor : '#334155';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(ix, 1404, slotW, 34);
 
       const itemIcon = owned ? this.getReadyImage(`item-${id}`) : null;
       if (itemIcon) {
-        ctx.drawImage(itemIcon, ix + 6, 325, 32, 32);
+        ctx.drawImage(itemIcon, ix + 4, 1407, 26, 26);
         ctx.fillStyle = '#fff7ed';
-        ctx.font = '700 15px system-ui, sans-serif';
+        ctx.font = '700 13px system-ui, sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText(meta.shortName, ix + 42, 347, slotW - 46);
+        ctx.fillText(meta.shortName, ix + 34, 1426, slotW - 38);
       } else {
         ctx.fillStyle = owned ? '#fff7ed' : '#64748b';
-        ctx.font = '700 17px system-ui, sans-serif';
+        ctx.font = '700 14px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(owned ? meta.shortName : '???', ix + slotW / 2, 347);
+        ctx.fillText(owned ? meta.shortName : '???', ix + slotW / 2, 1426, slotW - 10);
       }
-      ix += slotW + 9;
+      ix += slotW + 8;
     }
 
-    // 3. Gift Banner Alert (y=392..452)
-    if (this.giftAlert) {
-      const bg = this.giftAlert.isMega ? 'rgba(185, 28, 58, 0.96)' : 'rgba(124, 45, 72, 0.94)';
-      this.drawPixelCard(ctx, pad + 24, 392, width - pad * 2 - 48, 60, bg, '#ffd166', '#7f1d1d', '#fff7ed');
-      ctx.fillStyle = '#fff7ed';
-      ctx.font = '800 24px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(this.giftAlert.text, width / 2, 430, width - pad * 2 - 96);
+    const halfW = (width - pad * 2 - 20) / 2;
+    const leftX = pad;
+    const rightX = pad + halfW + 20;
+
+    this.drawPixelCard(ctx, leftX, 1470, halfW, 290, 'rgba(18, 13, 30, 0.80)', '#fbbf24', '#2e1d42');
+    ctx.fillStyle = '#ffd166';
+    ctx.font = '800 20px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    const isCinemaEmptyDonors = this.story.cinemaMode !== 'none' && this.story.topDonors.length === 0;
+    ctx.fillText(isCinemaEmptyDonors ? '👥 HUBUNGAN TOKOH' : '🏆 TOP 5 DONATUR LIVE', leftX + 20, 1506);
+
+    if (isCinemaEmptyDonors) {
+      const keyNpcs: NpcId[] = ['laras', 'dika', 'raka', 'sari', 'hendra'];
+      keyNpcs.forEach((nid, idx) => {
+        const npc = s.npcs[nid];
+        const ry = 1546 + idx * 42;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '700 19px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(npc.name, leftX + 22, ry);
+        ctx.fillStyle = npc.trust >= 30 ? '#4ade80' : npc.trust < 0 ? '#fb7185' : '#fde047';
+        ctx.font = '800 18px ui-monospace, monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${npc.status.toUpperCase()} (${npc.trust >= 0 ? '+' : ''}${npc.trust})`, leftX + halfW - 22, ry);
+      });
+    } else if (this.story.topDonors.length === 0) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 19px system-ui, sans-serif';
+      this.drawWrappedText(
+        ctx,
+        'Belum ada gift di sesi ini. Kirim Rose, Donut, atau Galaxy untuk masuk Top 5 & bantu tentukan takdir Joko!',
+        leftX + 22,
+        1554,
+        halfW - 44,
+        30,
+      );
+    } else {
+      this.story.topDonors.forEach((d, idx) => {
+        const ry = 1546 + idx * 42;
+        ctx.fillStyle = idx === 0 ? '#ffd166' : '#f8fafc';
+        ctx.font = '700 20px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`#${idx + 1} @${d.username}`, leftX + 22, ry, halfW - 150);
+        ctx.fillStyle = '#fde047';
+        ctx.font = '800 19px ui-monospace, monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(`+${d.coins.toLocaleString('id-ID')}`, leftX + halfW - 22, ry);
+      });
     }
+
+    this.drawPixelCard(ctx, rightX, 1470, halfW, 290, 'rgba(18, 13, 30, 0.80)', '#38bdf8', '#1e2948');
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '800 20px ui-monospace, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('🎁 RULE VOTE TIKTOK LIVE', rightX + 20, 1506);
+
+    const rules = [
+      { left: '💬 Chat "1" / "2"', right: '+1 Poin' },
+      { left: '🌹 Rose (1 Koin)', right: '+1 Poin' },
+      { left: '🍩 Donut (30 Koin)', right: '+30 Poin' },
+      { left: '🌌 Galaxy (1000)', right: '+1,000 & Meta!' },
+      { left: '❤️ 50 Tap Likes', right: '+2 Rakyat' },
+    ];
+    rules.forEach((r, idx) => {
+      const ry = 1546 + idx * 42;
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '700 19px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(r.left, rightX + 22, ry);
+      ctx.fillStyle = idx === 3 ? '#ffd166' : '#a7f3d0';
+      ctx.font = '800 18px ui-monospace, monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(r.right, rightX + halfW - 22, ry);
+    });
+
+    const tickerText =
+      this.activeToastTimer > 0 && this.activeToast
+        ? this.activeToast
+        : '★ JOKO: SANG PETANI SOLO • 36 ENDING BERBEDA • KISAH DITENTUKAN PENONTON! ★';
+    this.drawPixelCard(ctx, pad, 1778, width - pad * 2, 64, 'rgba(20, 15, 32, 0.86)', '#c084fc', '#3b0764', '#e9d5ff');
+    ctx.fillStyle = '#f3e8ff';
+    ctx.font = '700 20px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(tickerText, width / 2, 1817, width - pad * 2 - 48);
   }
 
   private renderDialogueAndChoiceCards(ctx: CanvasRenderingContext2D, width: number): void {
@@ -1308,10 +1697,26 @@ export class GameEngine {
     ctx.restore();
   }
 
+  private getCutsceneImage(id: CutsceneId): HTMLImageElement | null {
+    const direct = this.getReadyImage(`cs-${id}`);
+    if (direct) return direct;
+    const fallbacks: Partial<Record<CutsceneId, CutsceneId>> = {
+      cs03b_luka_joko: 'cs03_preman_pasar',
+      cs08b_sumpah_rakyat: 'cs01_laras_senja',
+      cs13_demo_mahasiswa: 'cs10_debat_nasional',
+      cs14_sidang_dpr: 'cs09_skandal_kpk',
+      cs15_penyidik_kpk: 'cs09_skandal_kpk',
+      cs16_warga_nonton_tv: 'cs09_skandal_kpk',
+      cs17_diplomasi_global: 'cs12_ending_epic',
+    };
+    const fb = fallbacks[id];
+    return (fb ? this.getReadyImage(`cs-${fb}`) : null) ?? this.getReadyImage('cutsceneBetrayal');
+  }
+
   private renderCutscene1on1(ctx: CanvasRenderingContext2D, width: number, height: number): void {
     const active = this.story.activeCutscene;
     if (!active) return;
-    const cs = this.getReadyImage(`cs-${active.cutsceneId}`) ?? this.getReadyImage('cutsceneBetrayal');
+    const cs = this.getCutsceneImage(active.cutsceneId);
 
     const zoom = 1.06 + Math.sin(this.elapsed * 0.6) * 0.025;
     const panX = -this.parallaxX * 36;
@@ -1375,6 +1780,130 @@ export class GameEngine {
       this.drawWrappedText(ctx, `• ${line}`, 116, ry, width - 232, 38);
       ry += 72;
     }
+  }
+
+  private renderTransitionScreen(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    const tr = this.story.activeTransition;
+    if (!tr) return;
+
+    // Deep dark atmospheric interlude screen
+    const bg = ctx.createRadialGradient(width / 2, height * 0.45, 80, width / 2, height * 0.45, 960);
+    bg.addColorStop(0, '#1e1433');
+    bg.addColorStop(1, '#07050c');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+
+    for (const leaf of this.leaves) {
+      ctx.fillStyle = '#ffd166';
+      ctx.globalAlpha = 0.45;
+      ctx.fillRect(leaf.x, leaf.y, leaf.size * 0.7, leaf.size * 0.4);
+    }
+    ctx.globalAlpha = 1;
+
+    // Gold decorative top/bottom cinema rules
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(96, 560, width - 192, 4);
+    ctx.fillRect(96, 1280, width - 192, 4);
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '800 26px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`★  ${tr.chapterTag}  ★`, width / 2, 650, width - 160);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 46px system-ui, sans-serif';
+    ctx.fillText(tr.locationLabel, width / 2, 730, width - 160);
+
+    const shown = tr.narration.slice(0, Math.floor(this.typewriterChars));
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '600 34px system-ui, sans-serif';
+    this.drawWrappedText(ctx, shown, width / 2, 845, width - 210, 52, true);
+
+    ctx.fillStyle = 'rgba(255, 209, 102, 0.7)';
+    ctx.font = '700 21px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('MEMASUKI ADEGAN BERIKUTNYA...', width / 2, 1226);
+  }
+
+  private renderCharacterIntroScreen(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    const bio = this.story.activeCharIntro;
+    if (!bio) return;
+
+    // Moody dramatic character spotlight backdrop
+    ctx.fillStyle = '#090611';
+    ctx.fillRect(0, 0, width, height);
+
+    // Diagonal signature color accent band behind zoomed character sprite!
+    ctx.save();
+    ctx.fillStyle = bio.bgTint;
+    ctx.beginPath();
+    ctx.moveTo(0, 260);
+    ctx.lineTo(width, 140);
+    ctx.lineTo(width, 1080);
+    ctx.lineTo(0, 1200);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = bio.accentColor;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(0, 260);
+    ctx.lineTo(width, 140);
+    ctx.moveTo(0, 1200);
+    ctx.lineTo(width, 1080);
+    ctx.stroke();
+    ctx.restore();
+
+    // Glowing halo behind zoomed character
+    const halo = ctx.createRadialGradient(width / 2, 660, 40, width / 2, 660, 380);
+    halo.addColorStop(0, `${bio.accentColor}55`);
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 180, width, 960);
+
+    // Top Tagline Header
+    ctx.fillStyle = bio.accentColor;
+    ctx.font = '800 26px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('★  PERKENALAN TOKOH BARU  ★', width / 2, 120);
+
+    // Smooth Zoomed-In Character Chibi Portrait!
+    const img = this.getActorSprite(bio.spriteId);
+    if (img) {
+      const zoomPulse = 1.0 + Math.sin(this.elapsed * 2.4) * 0.025;
+      const targetH = 680 * zoomPulse;
+      const targetW = (img.naturalWidth / img.naturalHeight) * targetH;
+      const drawY = 1040 - targetH;
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(width / 2, 1030, 185, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.drawImage(img, (width - targetW) / 2, drawY, targetW, targetH);
+    }
+
+    // Character Detail & Bio Card below!
+    this.drawPixelCard(ctx, 56, 1150, width - 112, 560, 'rgba(18, 12, 30, 0.96)', bio.accentColor);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 50px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(bio.name, width / 2, 1236, width - 180);
+
+    ctx.fillStyle = bio.accentColor;
+    ctx.font = '800 24px ui-monospace, monospace';
+    ctx.fillText(bio.role.toUpperCase(), width / 2, 1288, width - 180);
+
+    ctx.fillStyle = '#fde68a';
+    ctx.font = 'italic 700 26px system-ui, sans-serif';
+    ctx.fillText(`"${bio.tagline}"`, width / 2, 1346, width - 180);
+
+    const shown = bio.bio.slice(0, Math.floor(this.typewriterChars));
+    ctx.fillStyle = '#fff7ed';
+    ctx.font = '600 31px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    this.drawWrappedText(ctx, shown, 106, 1422, width - 212, 46);
   }
 
   private renderCinemaTitleCard(ctx: CanvasRenderingContext2D, width: number, height: number): void {
