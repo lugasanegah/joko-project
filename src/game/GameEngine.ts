@@ -1,7 +1,13 @@
 import { SoundEngine, type BgmTrack } from '../audio/SoundEngine';
-import { StoryManager } from '../story/StoryManager';
+import { StoryManager, type CinemaMode } from '../story/StoryManager';
 import { KEY_OBJECTS, type CutsceneId, type KeyObjectId, type LocationId, type NpcId, type StoryChoice, type TimeOfDay } from '../story/types';
 import type { ChatEventPayload, GiftEventPayload, LikeEventPayload } from '../types';
+
+export interface RecordedAudioEvent {
+  t: number;
+  type: 'bgm' | 'sfx' | 'blip';
+  value: string;
+}
 
 export type HeroPose = 'idle' | 'walk' | 'cheer' | 'shock';
 
@@ -121,8 +127,14 @@ export class GameEngine {
   private banners: FloatingBanner[] = [];
 
   private onStateRenderHook?: () => void;
+  private lastBgmTrack: BgmTrack | null = null;
+  public audioEvents: RecordedAudioEvent[] = [];
 
-  constructor(canvas: HTMLCanvasElement, onStateRenderHook?: () => void) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    onStateRenderHook?: () => void,
+    cinemaMode: CinemaMode = 'none',
+  ) {
     this.canvas = canvas;
     const context = canvas.getContext('2d');
     if (!context) {
@@ -132,99 +144,141 @@ export class GameEngine {
     this.onStateRenderHook = onStateRenderHook;
     this.sound = new SoundEngine();
 
-    this.story = new StoryManager({
-      onPhaseChange: (phase) => {
-        this.flashAlpha = phase === 'cutscene' || phase === 'ending' ? 0.85 : 0.25;
-        if (phase === 'cutscene') {
+    this.story = new StoryManager(
+      {
+        onPhaseChange: (phase) => {
+          this.flashAlpha = phase === 'cutscene' || phase === 'ending' ? 0.72 : phase === 'title' ? 0 : 0.25;
+          if (phase === 'title') {
+            this.recordAudio('bgm', 'desa_senja');
+            this.sound.setTrack('desa_senja');
+          } else if (phase === 'cutscene') {
+            this.typewriterChars = 0;
+            this.lastBlipChar = 0;
+            this.shakeTime = 0.32;
+            this.shakeIntensity = 12;
+            this.sound.playPlotTwistDung();
+            this.recordAudio('sfx', 'cutscene_dung');
+          } else if (phase === 'scene_intro' || phase === 'scene_aftermath') {
+            this.syncBgmToStory();
+          } else if (phase === 'voting') {
+            this.lastUrgentSec = -1;
+            this.sound.playCardSwipe();
+            this.recordAudio('sfx', 'card_swipe');
+            this.syncBgmToStory();
+          } else if (phase === 'ending') {
+            const isGood =
+              this.story.activeEnding?.category === 'rahasia' ||
+              this.story.activeEnding?.rarity === 'epic';
+            this.sound.playEndingFanfare(Boolean(isGood));
+            this.recordAudio('sfx', isGood ? 'ending_good' : 'ending_bad');
+          }
+          this.onStateRenderHook?.();
+        },
+        onDialogueBeat: (beat) => {
           this.typewriterChars = 0;
           this.lastBlipChar = 0;
-          this.shakeTime = 0.35;
-          this.shakeIntensity = 14;
-          this.sound.playPlotTwistDung();
-        } else if (phase === 'scene_intro' || phase === 'scene_aftermath') {
-          this.syncBgmToStory();
-        } else if (phase === 'voting') {
-          this.lastUrgentSec = -1;
-          this.sound.playCardSwipe();
-          this.syncBgmToStory();
-        } else if (phase === 'ending') {
-          const isGood =
-            this.story.activeEnding?.category === 'rahasia' ||
-            this.story.activeEnding?.rarity === 'epic';
-          this.sound.playEndingFanfare(Boolean(isGood));
-        }
-        this.onStateRenderHook?.();
-      },
-      onDialogueBeat: (beat) => {
-        this.typewriterChars = 0;
-        this.lastBlipChar = 0;
-        if (beat.heroPose) {
-          this.setHeroPose(beat.heroPose, 3.5);
-        }
-        if (beat.isWhisper) {
-          this.sound.playNpcNotice();
-        }
-        this.onStateRenderHook?.();
-      },
-      onCardChanged: (card) => {
-        if (card.isPlotTwist) {
-          this.setHeroPose('shock', 2.0);
-          this.sound.playPlotTwistDung();
-        }
-        this.onStateRenderHook?.();
-      },
-      onVoteUpdated: (side, pointsAdded, user, isGift, giftName) => {
-        this.heroTargetX = side === 'left' ? 350 : 620;
-        if (isGift) {
-          this.sound.playGift(pointsAdded);
-          const isMega = pointsAdded >= 100;
-          const labelSide = side === 'left' ? 'PILIHAN 1' : 'PILIHAN 2';
-          this.giftAlert = {
-            text: `${(giftName ?? 'GIFT').toUpperCase()}! @${user} +${pointsAdded.toLocaleString('id-ID')} POIN -> ${labelSide}!`,
-            isMega,
-            life: isMega ? 4.2 : 2.6,
-          };
-          if (isMega) {
-            this.shakeTime = 0.45;
-            this.shakeIntensity = 18;
-            this.flashAlpha = 0.55;
-            this.setHeroPose('cheer', 2.2);
-          } else {
-            this.setHeroPose('cheer', 1.1);
+          if (beat.heroPose) {
+            this.setHeroPose(beat.heroPose, 3.5);
           }
-        } else {
-          this.sound.playVoteTick(side);
-        }
-        this.spawnBanner(
-          isGift ? `+${pointsAdded.toLocaleString('id-ID')} POIN!` : `+1 (${side === 'left' ? '1' : '2'})`,
-          `@${user}`,
-          side === 'left' ? '#ffd166' : '#7dd3fc',
-          side === 'left' ? 300 : 780,
-          1220,
-        );
+          if (beat.isWhisper) {
+            this.sound.playNpcNotice();
+            this.recordAudio('sfx', 'npc_notice');
+          }
+          this.onStateRenderHook?.();
+        },
+        onCardChanged: (card) => {
+          if (card.isPlotTwist) {
+            this.setHeroPose('shock', 2.0);
+            this.sound.playPlotTwistDung();
+            this.recordAudio('sfx', 'cutscene_dung');
+          }
+          this.onStateRenderHook?.();
+        },
+        onVoteUpdated: (side, pointsAdded, user, isGift, giftName) => {
+          this.heroTargetX = side === 'left' ? 350 : 620;
+          if (isGift) {
+            this.sound.playGift(pointsAdded);
+            const isMega = pointsAdded >= 100;
+            const labelSide = side === 'left' ? 'PILIHAN 1' : 'PILIHAN 2';
+            this.giftAlert = {
+              text: `${(giftName ?? 'GIFT').toUpperCase()}! @${user} +${pointsAdded.toLocaleString('id-ID')} POIN -> ${labelSide}!`,
+              isMega,
+              life: isMega ? 4.2 : 2.6,
+            };
+            if (isMega) {
+              this.shakeTime = 0.45;
+              this.shakeIntensity = 18;
+              this.flashAlpha = 0.55;
+              this.setHeroPose('cheer', 2.2);
+            } else {
+              this.setHeroPose('cheer', 1.1);
+            }
+          } else {
+            this.sound.playVoteTick(side);
+          }
+          this.spawnBanner(
+            isGift ? `+${pointsAdded.toLocaleString('id-ID')} POIN!` : `+1 (${side === 'left' ? '1' : '2'})`,
+            `@${user}`,
+            side === 'left' ? '#ffd166' : '#7dd3fc',
+            side === 'left' ? 300 : 780,
+            1220,
+          );
+        },
+        onChoiceResolved: (_side, choice) => {
+          this.setHeroPose(choice.heroPoseAfter, 2.8);
+          const net =
+            (choice.statDelta.uang ?? 0) +
+            (choice.statDelta.rakyat ?? 0) +
+            (choice.statDelta.kuasa ?? 0);
+          this.sound.playStatDelta(net >= 0);
+          this.recordAudio('sfx', net >= 0 ? 'stat_up' : 'stat_down');
+          this.onStateRenderHook?.();
+        },
+        onNpcToast: (note) => {
+          this.activeToast = note;
+          this.activeToastTimer = this.story.cinemaMode !== 'none' ? 3.2 : 5.5;
+          this.sound.playNpcNotice();
+          this.recordAudio('sfx', 'npc_notice');
+          this.onStateRenderHook?.();
+        },
+        onEndingReached: () => {
+          this.onStateRenderHook?.();
+        },
       },
-      onChoiceResolved: (_side, choice) => {
-        this.setHeroPose(choice.heroPoseAfter, 2.8);
-        const net =
-          (choice.statDelta.uang ?? 0) +
-          (choice.statDelta.rakyat ?? 0) +
-          (choice.statDelta.kuasa ?? 0);
-        this.sound.playStatDelta(net >= 0);
-        this.onStateRenderHook?.();
-      },
-      onNpcToast: (note) => {
-        this.activeToast = note;
-        this.activeToastTimer = 5.5;
-        this.sound.playNpcNotice();
-        this.onStateRenderHook?.();
-      },
-      onEndingReached: () => {
-        this.onStateRenderHook?.();
-      },
-    });
+      cinemaMode,
+    );
+
+    if (cinemaMode !== 'none') {
+      this.activeToast = '';
+      this.activeToastTimer = 0;
+    }
 
     this.loadAssets();
     this.initAmbientEffects();
+  }
+
+  private recordAudio(type: RecordedAudioEvent['type'], value: string): void {
+    this.audioEvents.push({
+      t: Number(this.elapsed.toFixed(3)),
+      type,
+      value,
+    });
+  }
+
+  public areAssetsLoaded(): boolean {
+    const imgs = Object.values(this.images);
+    if (imgs.length === 0) return false;
+    return imgs.every((img) => img.complete);
+  }
+
+  public stepFixed(dt: number): void {
+    this.elapsed += dt;
+    this.update(dt);
+    this.render();
+  }
+
+  public getElapsed(): number {
+    return this.elapsed;
   }
 
   private loadAssets(): void {
@@ -269,6 +323,7 @@ export class GameEngine {
     manifest.tarotBackLeft = '/assets/hd-pixel/tarot-back-left.png';
     manifest.tarotBackRight = '/assets/hd-pixel/tarot-back-right.png';
     manifest.coverFamilyEnding = '/assets/hd-pixel/cover-family-ending.jpg';
+    manifest.coverTitle = '/assets/hd-pixel/cover-title.jpg';
     for (let i = 1; i <= 36; i++) {
       const num = String(i).padStart(2, '0');
       manifest[`ending-${num}`] = `/assets/hd-pixel/ending-${num}.jpg`;
@@ -347,6 +402,10 @@ export class GameEngine {
       track = 'pasar_bisnis';
     }
     this.sound.setTrack(track);
+    if (track !== this.lastBgmTrack) {
+      this.lastBgmTrack = track;
+      this.recordAudio('bgm', track);
+    }
   }
 
   public setShowSafeZone(visible: boolean): void {
@@ -442,22 +501,26 @@ export class GameEngine {
     }
 
     if (this.story.phase === 'cutscene' && this.story.activeCutscene) {
-      this.typewriterChars += dt * 40;
+      const rate = this.story.cinemaMode === 'golden_short' ? 68 : 40;
+      this.typewriterChars += dt * rate;
       const idx = Math.floor(this.typewriterChars);
       if (idx > this.lastBlipChar && idx <= this.story.activeCutscene.dialogue.length && idx % 3 === 0) {
         this.lastBlipChar = idx;
         this.sound.playVoiceBlip(this.story.currentCard.speakerId);
+        this.recordAudio('blip', this.story.currentCard.speakerId);
       }
     } else if (
       (this.story.phase === 'scene_intro' || this.story.phase === 'scene_aftermath') &&
       this.story.currentDialogueBeat
     ) {
-      this.typewriterChars += dt * 46;
+      const rate = this.story.cinemaMode === 'golden_short' ? 76 : 46;
+      this.typewriterChars += dt * rate;
       const idx = Math.floor(this.typewriterChars);
       const beat = this.story.currentDialogueBeat;
       if (idx > this.lastBlipChar && idx <= beat.line.length && idx % 3 === 0) {
         this.lastBlipChar = idx;
         this.sound.playVoiceBlip(beat.speakerId);
+        this.recordAudio('blip', beat.speakerId);
       }
     }
 
@@ -547,7 +610,9 @@ export class GameEngine {
       );
     }
 
-    if (this.story.phase === 'cutscene' && this.story.activeCutscene) {
+    if (this.story.phase === 'title') {
+      this.renderCinemaTitleCard(ctx, width, height);
+    } else if (this.story.phase === 'cutscene' && this.story.activeCutscene) {
       this.renderCutscene1on1(ctx, width, height);
     } else if (this.story.phase === 'ending' && this.story.activeEnding) {
       this.renderEndingScreen(ctx, width, height);
@@ -796,6 +861,7 @@ export class GameEngine {
     ctx.font = '800 20px ui-monospace, monospace';
     ctx.textAlign = 'right';
     const footerHint =
+      this.story.cinemaMode === 'none' &&
       this.story.phase === 'scene_intro' &&
       this.story.dialogueIndex === this.story.activeDialogueQueue.length - 1
         ? 'SIAPKAN VOTE "1" ATAU "2" ▶'
@@ -1311,6 +1377,56 @@ export class GameEngine {
     }
   }
 
+  private renderCinemaTitleCard(ctx: CanvasRenderingContext2D, width: number, height: number): void {
+    const cover = this.getReadyImage('coverTitle') ?? this.getReadyImage('layerFarSky');
+    const zoom = 1.04 + Math.min(0.06, this.elapsed * 0.02);
+    if (cover) {
+      const scale = Math.max(width / cover.naturalWidth, height / cover.naturalHeight) * zoom;
+      const dw = cover.naturalWidth * scale;
+      const dh = cover.naturalHeight * scale;
+      ctx.drawImage(cover, (width - dw) / 2, (height - dh) / 2, dw, dh);
+    } else {
+      ctx.fillStyle = '#140f1d';
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, 'rgba(12, 8, 22, 0.42)');
+    grad.addColorStop(0.55, 'rgba(12, 8, 22, 0.22)');
+    grad.addColorStop(1, 'rgba(12, 8, 22, 0.92)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    for (const leaf of this.leaves) {
+      ctx.fillStyle = '#ffd166';
+      ctx.globalAlpha = 0.85;
+      ctx.fillRect(leaf.x, leaf.y, leaf.size, leaf.size * 0.55);
+    }
+    ctx.globalAlpha = 1;
+
+    this.drawPixelCard(ctx, 64, 1290, width - 128, 390, 'rgba(20, 14, 34, 0.92)', '#ffd166');
+    ctx.fillStyle = '#ffd166';
+    ctx.font = '800 26px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('★  CERITA PENDEK INTERAKTIF • RUTE GOLDEN ENDING  ★', width / 2, 1362);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 54px system-ui, sans-serif';
+    ctx.fillText('JOKO: SANG PETANI SOLO', width / 2, 1452, width - 180);
+
+    ctx.fillStyle = '#fde68a';
+    ctx.font = '700 28px system-ui, sans-serif';
+    this.drawWrappedText(
+      ctx,
+      'Dari sepetak sawah di lereng Gunung Lawu menuju tahta Istana Merdeka — tanpa pernah menjual hati nurani.',
+      width / 2,
+      1522,
+      width - 210,
+      40,
+      true,
+    );
+  }
+
   private renderEndingScreen(ctx: CanvasRenderingContext2D, width: number, height: number): void {
     const ending = this.story.activeEnding;
     if (!ending) return;
@@ -1322,55 +1438,85 @@ export class GameEngine {
       (isHappyFamilyEnding ? this.getReadyImage('coverFamilyEnding') : null) ??
       this.getReadyImage(`cs-${ending.cutsceneId}`) ??
       this.getReadyImage('cutsceneBetrayal');
-    if (cs?.complete && cs.naturalWidth > 0) {
-      const scale = Math.max(width / cs.naturalWidth, height / cs.naturalHeight);
-      ctx.drawImage(cs, (width - cs.naturalWidth * scale) / 2, 0, cs.naturalWidth * scale, cs.naturalHeight * scale);
-    }
-    ctx.fillStyle = 'rgba(12, 8, 22, 0.76)';
+
+    ctx.fillStyle = '#090710';
     ctx.fillRect(0, 0, width, height);
 
-    this.drawPixelCard(ctx, 64, 420, width - 128, 920, '#1b1429', '#ffd166');
+    // Showcase the bespoke 3:4 ending pixel art CRYSTAL CLEAR across the upper showcase viewport!
+    const artTop = 76;
+    const artHeight = 1180;
+    if (cs?.complete && cs.naturalWidth > 0) {
+      const zoom = 1.02 + Math.sin(this.elapsed * 0.55) * 0.018;
+      const scale = Math.max(width / cs.naturalWidth, artHeight / cs.naturalHeight) * zoom;
+      const dw = cs.naturalWidth * scale;
+      const dh = cs.naturalHeight * scale;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, artTop, width, artHeight);
+      ctx.clip();
+      ctx.drawImage(cs, (width - dw) / 2, artTop + (artHeight - dh) / 2, dw, dh);
+      ctx.restore();
+    }
 
+    // Subtle floating golden pixel leaves over the ending scene
+    for (const leaf of this.leaves) {
+      ctx.fillStyle = '#ffd166';
+      ctx.globalAlpha = 0.7;
+      ctx.fillRect(leaf.x, leaf.y, leaf.size * 0.8, leaf.size * 0.45);
+    }
+    ctx.globalAlpha = 1;
+
+    // Gold cinematic separator lines framing the ending illustration
     ctx.fillStyle = '#ffd166';
-    ctx.font = '800 28px ui-monospace, monospace';
+    ctx.fillRect(0, artTop, width, 5);
+    ctx.fillRect(0, artTop + artHeight, width, 5);
+
+    // Clean Top Badge Strip
+    ctx.fillStyle = '#ffd166';
+    ctx.font = '800 24px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(
-      `ENDING #${String(ending.number).padStart(2, '0')} / ${this.story.getTotalEndingCount()}  •  ${ending.rarity.toUpperCase()}`,
+      `★  ENDING #${endNum} / ${this.story.getTotalEndingCount()}  •  ${ending.subtitle}  ★`,
       width / 2,
-      490,
+      50,
+      width - 80,
     );
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 46px system-ui, sans-serif';
-    this.drawWrappedText(ctx, ending.title, width / 2, 566, width - 200, 56, true);
+    // Clean Lower Pixel Card for Title + Epilogue (never covers the artwork!)
+    this.drawPixelCard(ctx, 44, 1284, width - 88, 578, '#171026', '#ffd166');
 
-    ctx.fillStyle = '#fb7185';
-    ctx.font = '800 24px ui-monospace, monospace';
-    ctx.fillText(ending.subtitle, width / 2, 690);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 44px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    this.drawWrappedText(ctx, ending.title, width / 2, 1362, width - 160, 52, true);
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = '800 22px ui-monospace, monospace';
+    ctx.fillText(`${ending.rarity.toUpperCase()} ENDING  •  ${ending.category.toUpperCase()}`, width / 2, 1432);
 
     ctx.fillStyle = '#fff7ed';
-    ctx.font = '600 30px system-ui, sans-serif';
+    ctx.font = '600 29px system-ui, sans-serif';
     ctx.textAlign = 'left';
-    this.drawWrappedText(ctx, ending.epilogue, 112, 760, width - 224, 44);
+    this.drawWrappedText(ctx, ending.epilogue, 92, 1492, width - 184, 42);
 
     if (this.story.state.flags.giftPatronName) {
       ctx.fillStyle = '#ffd166';
-      ctx.font = '800 24px ui-monospace, monospace';
+      ctx.font = '800 22px ui-monospace, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(
         `DALANG DI BALIK LAYAR: @${this.story.state.flags.giftPatronName}`,
         width / 2,
-        1180,
+        1772,
       );
     }
 
     ctx.fillStyle = '#a7f3d0';
-    ctx.font = '700 24px ui-monospace, monospace';
+    ctx.font = '800 23px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(
       `KOLEKSI ENDING TERBUKA: ${this.story.state.unlockedEndings.length} / ${this.story.getTotalEndingCount()}`,
       width / 2,
-      1270,
+      1824,
     );
   }
 

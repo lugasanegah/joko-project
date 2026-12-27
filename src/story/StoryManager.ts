@@ -14,6 +14,7 @@ import type {
 } from './types';
 
 export type GamePhase =
+  | 'title'
   | 'scene_intro'
   | 'voting'
   | 'outcome'
@@ -21,6 +22,143 @@ export type GamePhase =
   | 'cutscene'
   | 'chapter_recap'
   | 'ending';
+
+export type CinemaMode = 'none' | 'golden' | 'golden_short';
+
+interface CinemaSceneStep {
+  cardId: string;
+  choice: 'left' | 'right';
+  introIndices: number[];
+  afterIndices: number[];
+  forceCareerBefore?: GameStoryState['career'];
+  statBoost?: Partial<CoreStats>;
+  addObjectsBefore?: GameStoryState['inventory'];
+}
+
+const GOLDEN_SHORT_SCRIPT: CinemaSceneStep[] = [
+  {
+    cardId: 'act1_s1_warisan_bapak',
+    choice: 'left',
+    introIndices: [0, 1, 2, 4],
+    afterIndices: [0, 1],
+    statBoost: { uang: 10, rakyat: 8, kuasa: 5 },
+  },
+  {
+    cardId: 'act1_s3_laras_senja',
+    choice: 'left',
+    introIndices: [0, 1, 3],
+    afterIndices: [0, 1],
+    statBoost: { uang: 8, rakyat: 10, kuasa: 8 },
+  },
+  {
+    cardId: 'act2_s9_konfrontasi_pasar',
+    choice: 'left',
+    introIndices: [0, 1, 2],
+    afterIndices: [0, 1],
+    statBoost: { uang: 12, rakyat: 8, kuasa: 12 },
+  },
+  {
+    cardId: 'act2_s12_nikah_laras',
+    choice: 'left',
+    forceCareerBefore: 'pejabat',
+    introIndices: [0, 1, 3],
+    afterIndices: [0],
+    statBoost: { uang: 14, rakyat: 10, kuasa: 14 },
+  },
+  {
+    cardId: 'act3_s14_dika_sepeda_panggung',
+    choice: 'left',
+    introIndices: [0, 1, 3],
+    afterIndices: [0, 1],
+    statBoost: { uang: 16, rakyat: 8, kuasa: 10 },
+  },
+  {
+    cardId: 'act3_s18_deal_gelap_vip',
+    choice: 'right',
+    introIndices: [0, 1, 2],
+    afterIndices: [0, 1],
+    addObjectsBefore: ['flashdisk_bukti'],
+    statBoost: { uang: 14, rakyat: 8, kuasa: 12 },
+  },
+  {
+    cardId: 'act4_s22_reaksi_bangkit',
+    choice: 'left',
+    introIndices: [1, 2, 3],
+    afterIndices: [0, 1],
+    statBoost: { uang: 12, rakyat: 10, kuasa: 10 },
+  },
+  {
+    cardId: 'act5_s25_skandal_kpk_sari',
+    choice: 'left',
+    introIndices: [0, 1, 3],
+    afterIndices: [0, 1],
+    statBoost: { uang: 14, rakyat: 8, kuasa: 10 },
+  },
+  {
+    cardId: 'act5_s30_debat_nasional',
+    choice: 'left',
+    forceCareerBefore: 'presiden',
+    introIndices: [0, 1, 3],
+    afterIndices: [0, 1],
+    addObjectsBefore: ['pin_garuda'],
+    statBoost: { uang: 12, rakyat: 10, kuasa: 14 },
+  },
+  {
+    cardId: 'act6_s33_kudeta_tengah_malam',
+    choice: 'left',
+    introIndices: [0, 1, 2],
+    afterIndices: [0, 1],
+    statBoost: { uang: 10, rakyat: 10, kuasa: 10 },
+  },
+  {
+    cardId: 'act6_s36_keputusan_final',
+    choice: 'left',
+    introIndices: [0, 1, 2],
+    afterIndices: [0, 1],
+    statBoost: { uang: 10, rakyat: 10, kuasa: 10 },
+  },
+];
+
+const GOLDEN_FULL_CHOICES: Record<string, 'left' | 'right'> = {
+  act1_s1_warisan_bapak: 'left',
+  act1_s2_bu_darmi_beras: 'left',
+  act1_s3_laras_senja: 'left',
+  act1_s4_preman_pasar: 'left',
+  act1_s5_hendra_modal: 'right',
+  act1_s6_dilema_darmo_klimaks: 'right',
+  act2_s7_pak_slamet_pns: 'right',
+  act2_s8_bang_jago_terluka: 'left',
+  act2_s9_konfrontasi_pasar: 'left',
+  act2_s10_dika_sekolah: 'left',
+  act2_s11_persimpangan_karir: 'right',
+  act2_s12_nikah_laras: 'left',
+  act3_s13_netizen_viral: 'right',
+  act3_s14_dika_sepeda_panggung: 'left',
+  act3_s15_raka_mahasiswa: 'left',
+  act3_s16_karto_kripto_gabah: 'right',
+  act3_s17_darmi_lupa_daratan: 'left',
+  act3_s18_deal_gelap_vip: 'right',
+  act4_s19_twist_catatan_bapak: 'left',
+  act4_s20_pengkhianatan_darmo_atau_slamet: 'right',
+  act4_s21_malam_teror_laras: 'left',
+  act4_s22_reaksi_bangkit: 'left',
+  act4_s23_serangan_buzzer: 'left',
+  act4_s24_kucing_viral_chaotic: 'right',
+  act5_s25_skandal_kpk_sari: 'left',
+  act5_s26_demo_mahasiswa_raka: 'left',
+  act5_s27_boomerang_dika_atau_darmi: 'left',
+  act5_s28_tawaran_capres_atau_konglomerat: 'left',
+  act5_s29_kontak_global_awal: 'left',
+  act5_s30_debat_nasional: 'left',
+  act6_s31_trump_tarif_200: 'right',
+  act6_s32_putin_barter_pupuk: 'left',
+  act6_s33_kudeta_tengah_malam: 'left',
+  act6_s34_pengampunan_darmo: 'left',
+  act6_s35_pilihan_hati_laras: 'right',
+  act6_s36_keputusan_final: 'left',
+  boomerang_bu_darmi_tv: 'left',
+  boomerang_dika_viral_rescue: 'left',
+};
 
 export interface VoteTally {
   leftPoints: number;
@@ -126,6 +264,8 @@ export class StoryManager {
 
   public phaseTimerSec = 0;
   public likeMeter = 0; // 0..50 -> every 50 likes grants +2 Rakyat!
+  public cinemaMode: CinemaMode = 'none';
+  public cinemaStepIndex = 0;
 
   private readonly callbacks: StoryCallbacks;
   private readonly userLastSide = new Map<string, 'left' | 'right'>();
@@ -134,11 +274,16 @@ export class StoryManager {
   private pendingCutsceneAfterOutcome: ActiveCutscene | null = null;
   private pendingRecapAct: number | null = null;
 
-  constructor(callbacks: StoryCallbacks = {}) {
+  constructor(callbacks: StoryCallbacks = {}, cinemaMode: CinemaMode = 'none') {
     this.callbacks = callbacks;
+    this.cinemaMode = cinemaMode;
     this.state = this.createFreshState();
     this.currentCard = this.pickNextCard();
-    this.beginIntroDialogue();
+    if (this.cinemaMode !== 'none') {
+      this.startCinemaTitleCard();
+    } else {
+      this.beginIntroDialogue();
+    }
   }
 
   private createFreshState(): GameStoryState {
@@ -177,23 +322,71 @@ export class StoryManager {
     this.pendingCutsceneAfterOutcome = null;
     this.pendingRecapAct = null;
     this.likeMeter = 0;
+    this.cinemaStepIndex = 0;
     this.sectionChatVote.clear();
     this.giftStreakCount.clear();
     this.currentCard = this.pickNextCard();
+    if (this.cinemaMode !== 'none') {
+      this.startCinemaTitleCard();
+    } else {
+      this.beginIntroDialogue();
+    }
+  }
+
+  private startCinemaTitleCard(): void {
+    this.phase = 'title';
+    this.phaseTimerSec = 2.6;
+    this.callbacks.onPhaseChange?.('title');
+  }
+
+  private beginCinemaStep(stepIdx: number): void {
+    this.cinemaStepIndex = stepIdx;
+    const step = GOLDEN_SHORT_SCRIPT[stepIdx];
+    const found = STORY_DECK.find((c) => c.id === step.cardId) ?? STORY_DECK[0];
+    this.currentCard = found;
+    this.state.section = found.minSection ?? stepIdx + 1;
+    this.state.act = found.act;
+    this.state.location = found.location;
+    this.state.timeOfDay = found.timeOfDay;
+    if (step.forceCareerBefore) {
+      this.state.career = step.forceCareerBefore;
+    }
+    if (step.addObjectsBefore) {
+      for (const objId of step.addObjectsBefore) {
+        if (!this.state.inventory.includes(objId)) {
+          this.state.inventory.push(objId);
+        }
+      }
+    }
     this.beginIntroDialogue();
   }
 
   private computeBeatDuration(beat: DialogueBeat): number {
+    if (this.cinemaMode === 'golden_short') {
+      return Math.max(2.1, Math.min(3.4, 1.15 + beat.line.length * 0.017));
+    }
     if (beat.durationSec) return beat.durationSec;
     return Math.max(3.2, Math.min(5.6, 1.8 + beat.line.length * 0.036));
   }
 
   private beginIntroDialogue(): void {
     const script = CARD_DIALOGUES[this.currentCard.id];
-    const introBeats = script?.intro ?? [];
+    let introBeats = script?.intro ?? [];
+    if (this.cinemaMode === 'golden_short') {
+      const step = GOLDEN_SHORT_SCRIPT[this.cinemaStepIndex];
+      if (step && introBeats.length > 0) {
+        introBeats = step.introIndices
+          .map((idx) => introBeats[idx])
+          .filter((b): b is DialogueBeat => Boolean(b));
+      }
+    }
     this.callbacks.onCardChanged?.(this.currentCard);
     if (introBeats.length === 0) {
-      this.startVotingPhase();
+      if (this.cinemaMode !== 'none') {
+        this.applyCinemaChoiceSeamless();
+      } else {
+        this.startVotingPhase();
+      }
       return;
     }
     this.activeDialogueQueue = introBeats;
@@ -205,7 +398,15 @@ export class StoryManager {
 
   private beginAftermathDialogue(side: 'left' | 'right'): void {
     const script = CARD_DIALOGUES[this.currentCard.id];
-    const beats = side === 'left' ? script?.afterLeft : script?.afterRight;
+    let beats = side === 'left' ? script?.afterLeft : script?.afterRight;
+    if (this.cinemaMode === 'golden_short' && beats && beats.length > 0) {
+      const step = GOLDEN_SHORT_SCRIPT[this.cinemaStepIndex];
+      if (step) {
+        beats = step.afterIndices
+          .map((idx) => beats![idx])
+          .filter((b): b is DialogueBeat => Boolean(b));
+      }
+    }
     if (!beats || beats.length === 0) {
       this.advanceAfterAftermath();
       return;
@@ -235,7 +436,11 @@ export class StoryManager {
     this.currentDialogueBeat = null;
     this.activeDialogueQueue = [];
     if (this.phase === 'scene_intro') {
-      this.startVotingPhase();
+      if (this.cinemaMode !== 'none') {
+        this.applyCinemaChoiceSeamless();
+      } else {
+        this.startVotingPhase();
+      }
     } else if (this.phase === 'scene_aftermath') {
       this.advanceAfterAftermath();
     }
@@ -353,7 +558,16 @@ export class StoryManager {
   }
 
   public update(dt: number): void {
-    if (this.phase === 'scene_intro' || this.phase === 'scene_aftermath') {
+    if (this.phase === 'title') {
+      this.phaseTimerSec -= dt;
+      if (this.phaseTimerSec <= 0) {
+        if (this.cinemaMode === 'golden_short') {
+          this.beginCinemaStep(0);
+        } else {
+          this.beginIntroDialogue();
+        }
+      }
+    } else if (this.phase === 'scene_intro' || this.phase === 'scene_aftermath') {
       this.phaseTimerSec -= dt;
       if (this.phaseTimerSec <= 0) {
         this.advanceDialogueBeat();
@@ -404,7 +618,23 @@ export class StoryManager {
     }
   }
 
-  private resolveCurrentVote(forcedSide?: 'left' | 'right'): void {
+  private applyCinemaChoiceSeamless(): void {
+    let side: 'left' | 'right' = 'left';
+    if (this.cinemaMode === 'golden_short') {
+      const step = GOLDEN_SHORT_SCRIPT[this.cinemaStepIndex];
+      side = step?.choice ?? 'left';
+      if (step?.statBoost) {
+        if (step.statBoost.uang) this.state.stats.uang = clampStat(this.state.stats.uang + step.statBoost.uang);
+        if (step.statBoost.rakyat) this.state.stats.rakyat = clampStat(this.state.stats.rakyat + step.statBoost.rakyat);
+        if (step.statBoost.kuasa) this.state.stats.kuasa = clampStat(this.state.stats.kuasa + step.statBoost.kuasa);
+      }
+    } else {
+      side = GOLDEN_FULL_CHOICES[this.currentCard.id] ?? 'left';
+    }
+    this.resolveCurrentVote(side, true);
+  }
+
+  private resolveCurrentVote(forcedSide?: 'left' | 'right', skipOutcomeOverlay = false): void {
     let winner: 'left' | 'right';
     if (forcedSide) {
       winner = forcedSide;
@@ -493,6 +723,11 @@ export class StoryManager {
     this.pendingCutsceneAfterOutcome = choice.triggerCutscene ?? null;
     this.callbacks.onChoiceResolved?.(winner, choice);
 
+    if (skipOutcomeOverlay) {
+      this.beginAftermathDialogue(winner);
+      return;
+    }
+
     this.phase = 'outcome';
     this.phaseTimerSec = 2.6;
     this.callbacks.onPhaseChange?.('outcome');
@@ -507,7 +742,7 @@ export class StoryManager {
       this.activeCutscene = this.pendingCutsceneAfterOutcome;
       this.pendingCutsceneAfterOutcome = null;
       this.phase = 'cutscene';
-      this.phaseTimerSec = 5.8;
+      this.phaseTimerSec = this.cinemaMode === 'golden_short' ? 3.5 : 5.8;
       this.callbacks.onPhaseChange?.('cutscene');
       return;
     }
@@ -516,6 +751,22 @@ export class StoryManager {
 
   private advanceAfterCutscene(): void {
     this.activeCutscene = null;
+
+    if (this.cinemaMode === 'golden_short') {
+      if (this.cinemaStepIndex + 1 >= GOLDEN_SHORT_SCRIPT.length) {
+        this.state.career = 'presiden';
+        this.state.flags.larasAlive = true;
+        this.state.flags.helpedDika = true;
+        this.state.flags.dirtyDeals = 0;
+        this.state.stats.uang = Math.max(88, this.state.stats.uang);
+        this.state.stats.rakyat = Math.max(98, this.state.stats.rakyat);
+        this.state.stats.kuasa = Math.max(92, this.state.stats.kuasa);
+        this.triggerEnding();
+        return;
+      }
+      this.beginCinemaStep(this.cinemaStepIndex + 1);
+      return;
+    }
 
     // Check Early Catastrophic Collapse (only after Section 10 so runs always feel rich, or immediate if Section 36 reached!)
     const hitEarlyCollapse =
@@ -528,7 +779,10 @@ export class StoryManager {
     }
 
     // Check if finishing an Act (Section 6, 12, 18, 24, 30) -> show "Rekap Bab" for new TikTok LIVE viewers!
-    const finishedAct = this.state.section % 6 === 0 && this.pendingRecapAct !== this.state.act;
+    const finishedAct =
+      this.cinemaMode === 'none' &&
+      this.state.section % 6 === 0 &&
+      this.pendingRecapAct !== this.state.act;
     if (finishedAct) {
       this.pendingRecapAct = this.state.act;
       this.buildChapterRecap(this.state.act);

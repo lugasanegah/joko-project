@@ -1,6 +1,7 @@
 import './styles.css';
 import { io } from 'socket.io-client';
 import { GameEngine } from './game/GameEngine';
+import type { CinemaMode } from './story/StoryManager';
 import type {
   ChatEventPayload,
   ConnectionStatusPayload,
@@ -10,7 +11,11 @@ import type {
 
 const params = new URLSearchParams(window.location.search);
 const isObsMode = params.get('obs') === '1' || params.get('clean') === '1';
-if (isObsMode) {
+const recordMode = params.get('record') === '1';
+const rawCinema = params.get('cinema');
+const cinemaMode: CinemaMode =
+  rawCinema === 'golden_short' || rawCinema === 'golden' ? rawCinema : 'none';
+if (isObsMode || recordMode) {
   document.body.classList.add('obs-mode');
 }
 
@@ -23,9 +28,39 @@ const disconnectBtn = document.getElementById('disconnect-btn') as HTMLButtonEle
 const safeZoneToggle = document.getElementById('safe-zone-toggle') as HTMLInputElement;
 const eventLog = document.getElementById('event-log') as HTMLUListElement;
 
-const engine = new GameEngine(canvas);
-engine.setShowSafeZone(!isObsMode && safeZoneToggle.checked);
-engine.start();
+const engine = new GameEngine(canvas, undefined, cinemaMode);
+engine.setShowSafeZone(!isObsMode && !recordMode && safeZoneToggle.checked);
+
+if (recordMode) {
+  const exportCanvas = document.createElement('canvas');
+  exportCanvas.width = 720;
+  exportCanvas.height = 1280;
+  const exportCtx = exportCanvas.getContext('2d')!;
+  exportCtx.imageSmoothingEnabled = true;
+  exportCtx.imageSmoothingQuality = 'high';
+
+  // Deterministic frame-by-frame recording API for headless Chrome video export
+  (window as unknown as Record<string, unknown>).__cinemaApi = {
+    isReady: () => engine.areAssetsLoaded(),
+    step: (dt: number) => {
+      engine.stepFixed(dt);
+      return {
+        phase: engine.story.phase,
+        elapsed: engine.getElapsed(),
+        section: engine.story.state.section,
+        act: engine.story.state.act,
+        endingNumber: engine.story.activeEnding?.number ?? null,
+      };
+    },
+    captureDataUrl: (quality = 0.88) => {
+      exportCtx.drawImage(canvas, 0, 0, exportCanvas.width, exportCanvas.height);
+      return exportCanvas.toDataURL('image/jpeg', quality);
+    },
+    getAudioEvents: () => engine.audioEvents,
+  };
+} else {
+  engine.start();
+}
 
 // Unlock Web Audio smoothly on first user interaction
 const unlockOnce = () => {
