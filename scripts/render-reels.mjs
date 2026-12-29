@@ -210,9 +210,10 @@ async function main() {
       if (process.argv[4]) {
         const keyBeats = {
           ep01_01_hook: 2.0,
-          ep01_04_si_mpus: 2.0,
+          ep01_03_peta_rahasia: 6.5,
+          ep01_04_si_mpus: 3.0,
           ep01_05_laras_spotlight: 2.0,
-          ep01_07_cutscene_selendang: 2.0,
+          ep01_08_bayangan_pasar: 4.5,
           ep01_10_cliffhanger: 3.0,
         };
         if (keyBeats[state.beatId] && !previewTargets.has(state.beatId)) {

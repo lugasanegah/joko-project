@@ -358,7 +358,7 @@ export class ReelsEngine {
     const order: Record<'back' | 'mid' | 'front', number> = { back: 0, mid: 1, front: 2 };
     const actors = [...(beat.actors ?? [])].sort((a, b) => order[a.depth] - order[b.depth]);
     for (const actor of actors) {
-      this.drawReelsActor(ctx, actor, pan);
+      this.drawReelsActor(ctx, actor, pan, progress);
     }
 
     // Atmospheric time-of-day tint
@@ -382,21 +382,32 @@ export class ReelsEngine {
     ctx.fillRect(0, VIEW_TOP + VIEW_H, width, 4);
   }
 
-  private drawReelsActor(ctx: CanvasRenderingContext2D, actor: ReelsActorSpec, pan: number): void {
+  private drawReelsActor(
+    ctx: CanvasRenderingContext2D,
+    actor: ReelsActorSpec,
+    pan: number,
+    beatProgress: number,
+  ): void {
     const img = this.getImg(actor.asset);
     if (!img) return;
     const parallax = actor.depth === 'back' ? 28 : actor.depth === 'mid' ? 46 : 64;
     const x = actor.x - pan * parallax;
     const footY = GROUND_Y[actor.depth];
     const sc = DEPTH_SCALE[actor.depth] * (actor.scale ?? 1);
+    const isSpeakingNow =
+      Boolean(actor.speaking) &&
+      (!actor.speakingWindow ||
+        (beatProgress >= actor.speakingWindow[0] && beatProgress <= actor.speakingWindow[1]));
     const bob =
-      actor.bobStyle === 'cheer'
-        ? Math.abs(Math.sin(this.elapsed * 9.5)) * 18
-        : actor.bobStyle === 'talk'
-          ? Math.abs(Math.sin(this.elapsed * 7.2)) * 7
-          : actor.bobStyle === 'tense'
-            ? Math.sin(this.elapsed * 14) * 3
-            : Math.sin(this.elapsed * 3.2) * 3.5;
+      isSpeakingNow
+        ? Math.abs(Math.sin(this.elapsed * 10)) * 12
+        : actor.bobStyle === 'cheer'
+          ? Math.abs(Math.sin(this.elapsed * 9.5)) * 18
+          : actor.bobStyle === 'talk'
+            ? Math.abs(Math.sin(this.elapsed * 7.2)) * 7
+            : actor.bobStyle === 'tense'
+              ? Math.sin(this.elapsed * 14) * 3
+              : Math.sin(this.elapsed * 3.2) * 3.5;
 
     ctx.fillStyle = actor.depth === 'back' ? 'rgba(10, 7, 18, 0.36)' : 'rgba(10, 7, 18, 0.54)';
     ctx.beginPath();
@@ -410,6 +421,34 @@ export class ReelsEngine {
     if (actor.depth === 'back') ctx.globalAlpha = 0.9;
     ctx.scale(actor.facing === 'left' ? -1 : 1, 1);
     ctx.drawImage(img, -w / 2, -h, w, h);
+    ctx.restore();
+
+    if (isSpeakingNow) {
+      this.drawSpeakerIndicator(ctx, x, footY - h - bob - 26, actor.speakerColor ?? '#ffd586');
+    }
+  }
+
+  /** Animated pixel-art 3-bar sound-wave bubble above the speaking character's head (matches TikTok LIVE GameEngine) */
+  private drawSpeakerIndicator(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+    ctx.save();
+    // Crisp dark pixel bubble + subtle gold/color rim so it pops over bright skies too
+    ctx.fillStyle = '#0d0816';
+    ctx.fillRect(x - 31, y - 22, 62, 34);
+    ctx.fillStyle = color;
+    ctx.fillRect(x - 29, y - 20, 58, 30);
+    ctx.fillStyle = '#171221';
+    ctx.fillRect(x - 26, y - 17, 52, 24);
+    // Tail pointer pointing down toward character head
+    ctx.fillStyle = '#0d0816';
+    ctx.fillRect(x - 7, y + 12, 14, 7);
+    ctx.fillStyle = '#171221';
+    ctx.fillRect(x - 5, y + 10, 10, 6);
+    // 3 animated sound-wave bars
+    ctx.fillStyle = color;
+    for (let i = 0; i < 3; i++) {
+      const barH = 6 + Math.round(Math.abs(Math.sin(this.elapsed * 9.5 + i * 1.4)) * 11);
+      ctx.fillRect(x - 15 + i * 12, y + 4 - barH, 6, barH);
+    }
     ctx.restore();
   }
 
@@ -428,8 +467,8 @@ export class ReelsEngine {
     ctx.beginPath();
     ctx.moveTo(0, 240);
     ctx.lineTo(width, 160);
-    ctx.lineTo(width, 1140);
-    ctx.lineTo(0, 1220);
+    ctx.lineTo(width, 1188);
+    ctx.lineTo(0, 1236);
     ctx.closePath();
     ctx.fill();
 
@@ -438,12 +477,12 @@ export class ReelsEngine {
     ctx.beginPath();
     ctx.moveTo(0, 240);
     ctx.lineTo(width, 160);
-    ctx.moveTo(0, 1220);
-    ctx.lineTo(width, 1140);
+    ctx.moveTo(0, 1236);
+    ctx.lineTo(width, 1188);
     ctx.stroke();
     ctx.restore();
 
-    const halo = ctx.createRadialGradient(width / 2, 660, 40, width / 2, 660, 400);
+    const halo = ctx.createRadialGradient(width / 2, 620, 40, width / 2, 620, 400);
     halo.addColorStop(0, `${sp.accentColor}66`);
     halo.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = halo;
@@ -452,27 +491,27 @@ export class ReelsEngine {
     const img = this.getImg(sp.asset);
     if (img) {
       const zoom = 0.96 + progress * 0.08;
-      const h = 680 * zoom;
+      const h = 650 * zoom;
       const w = (img.naturalWidth / img.naturalHeight) * h;
       ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
       ctx.beginPath();
-      ctx.ellipse(width / 2, 1015, 190, 34, 0, 0, Math.PI * 2);
+      ctx.ellipse(width / 2, 975, 190, 34, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.drawImage(img, (width - w) / 2, 1025 - h, w, h);
+      ctx.drawImage(img, (width - w) / 2, 985 - h, w, h);
     }
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 54px system-ui, sans-serif';
-    ctx.fillText(sp.name, width / 2, 1110);
+    ctx.fillText(sp.name, width / 2, 1068);
 
     ctx.fillStyle = sp.accentColor;
     ctx.font = '800 24px ui-monospace, monospace';
-    ctx.fillText(sp.role, width / 2, 1152);
+    ctx.fillText(sp.role, width / 2, 1110);
 
     ctx.fillStyle = '#fde68a';
     ctx.font = 'italic 700 25px system-ui, sans-serif';
-    ctx.fillText(`"${sp.tagline}"`, width / 2, 1196);
+    ctx.fillText(`"${sp.tagline}"`, width / 2, 1154);
   }
 
   private renderCutsceneBeat(
