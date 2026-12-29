@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """
 Two-stage audio pipeline for Episodic Cinematic Reels:
-  1) `tts`: Generates natural Indonesian Narrator voiceover clips per beat using
-     Microsoft Edge Neural TTS (`id-ID-ArdiNeural`) — OR uses custom human dubber
-     recordings if present in `reels-voice/<episode>/<beat_id>.{wav,mp3}`!
+  1) `tts`: Generates expressive Indonesian Narrator voiceover clips per beat using:
+     - Highest priority: custom human dubber recordings in `reels-voice/<ep>/<beat_id>.{wav,mp3,m4a}`
+     - Primary AI dubber: Gemini 3.8 Flash TTS (`Fenrir` by default) with dynamic per-beat
+       acting moods (`misterius`, `sedih`, `lucu`, `romantis`, `tegang`, `marah`, `epik`) via
+       `GEMINI_API_KEY` from `.env` or environment!
+     - Fallback: Microsoft Edge Neural TTS (`id-ID-ArdiNeural`) if no Gemini API key is set.
      Outputs exact durations (`voice_durations.json`) for frame-accurate sync.
   2) `mix`: Synthesizes Nusantara pentatonic BGM + SFX, smoothly auto-ducks BGM
      underneath the narrator voiceover, and writes final 44.1kHz stereo WAV.
@@ -11,19 +14,35 @@ Two-stage audio pipeline for Episodic Cinematic Reels:
 from __future__ import annotations
 
 import array
+import base64
 import hashlib
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 import wave
 
 SAMPLE_RATE = 44100
-DEFAULT_VOICE = "id-ID-ArdiNeural"
-DEFAULT_RATE = "-4%"
-DEFAULT_PITCH = "-2Hz"
+DEFAULT_GEMINI_VOICE = os.environ.get("REELS_GEMINI_VOICE", "Fenrir")
+GEMINI_TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
+DEFAULT_EDGE_VOICE = os.environ.get("REELS_EDGE_VOICE", "id-ID-ArdiNeural")
+
+# Dynamic acting styles for Gemini 3.8 Flash TTS (`speechMetadata.style`)
+MOOD_STYLES: dict[str, str] = {
+    "misterius": "mysterious, calm, intriguing Indonesian cinematic storyteller, unhurried, subtle suspense",
+    "hangat": "warm, grounded, gentle nostalgic Indonesian storyteller, natural conversational rhythm",
+    "lucu": "playful, lightly amused, witty Indonesian storyteller with a warm smile and lively inflection",
+    "romantis": "soft, tender, romantic and heartfelt Indonesian storyteller, warm intimate gentle tone",
+    "sedih": "somber, emotional, quiet and touching Indonesian storyteller, soft empathetic cadence",
+    "tegang": "tense, urgent, suspenseful Indonesian storyteller, dramatic pacing and sharp focus",
+    "marah": "intense, passionate, fiery Indonesian storyteller, strong emotional conviction and grit",
+    "epik": "energetic, compelling, charismatic Indonesian storyteller and host with exciting momentum",
+}
 
 TRACK_PATTERNS = {
     "desa_senja": {
@@ -31,23 +50,41 @@ TRACK_PATTERNS = {
         "notes": [261.63, 293.66, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66,
                   261.63, 329.63, 392.00, 523.25, 440.00, 392.00, 329.63, 293.66],
         "bass": [130.81, 130.81, 146.83, 146.83, 164.81, 164.81, 146.83, 146.83],
-        "gain": 0.16,
+        "gain": 0.15,
     },
     "intrik_politik": {
         "tempo": 0.36,
         "notes": [220.00, 261.63, 246.94, 293.66, 220.00, 329.63, 311.13, 246.94,
                   220.00, 246.94, 261.63, 329.63, 293.66, 261.63, 246.94, 196.00],
         "bass": [110.00, 110.00, 123.47, 123.47, 130.81, 130.81, 98.00, 110.00],
-        "gain": 0.18,
+        "gain": 0.17,
     },
     "epik_istana": {
         "tempo": 0.34,
         "notes": [261.63, 329.63, 392.00, 523.25, 587.33, 523.25, 392.00, 440.00,
                   523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 392.00],
         "bass": [130.81, 164.81, 196.00, 196.00, 174.61, 196.00, 130.81, 130.81],
-        "gain": 0.19,
+        "gain": 0.18,
     },
 }
+
+
+def load_gemini_api_key() -> str:
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if key:
+        return key
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    for fname in (".env", ".env.local"):
+        env_path = os.path.join(repo_root, fname)
+        if os.path.isfile(env_path):
+            with open(env_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    s = line.strip()
+                    if s.startswith("GEMINI_API_KEY="):
+                        val = s.split("=", 1)[1].strip().strip('"').strip("'")
+                        if val:
+                            return val
+    return ""
 
 
 def convert_to_wav(src_path: str, dst_wav: str) -> float:
@@ -60,7 +97,6 @@ def convert_to_wav(src_path: str, dst_wav: str) -> float:
 
 
 def sanitize_for_tts(text: str) -> str:
-    # Em-dashes / smart quotes can cause edge-tts SSML connection closes
     return (
         text.replace("—", ", ")
         .replace("–", ", ")
@@ -69,6 +105,112 @@ def sanitize_for_tts(text: str) -> str:
         .replace("”", '"')
         .strip()
     )
+
+
+def format_for_gemini_tts(text: str, mood: str) -> str:
+    clean = sanitize_for_tts(text)
+    # Add natural subtle breathing pauses only where appropriate
+    clean = clean.replace("...", " <short pause> ")
+    if mood in ("misterius", "sedih", "romantis"):
+        clean = clean.replace(". ", ". <short pause> ")
+    return re.sub(r"\s+", " ", clean).strip()
+
+
+def synth_gemini_tts(
+    api_key: str,
+    text: str,
+    voice_name: str,
+    mood: str,
+    custom_style: str | None,
+    dst_raw_wav: str,
+    model_offset: int = 0,
+) -> str:
+    style = custom_style or MOOD_STYLES.get(mood, MOOD_STYLES["misterius"])
+    spoken_text = format_for_gemini_tts(text, mood)
+    payload = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {
+                        "text": spoken_text,
+                        "speechMetadata": {"style": style},
+                    }
+                ],
+            }
+        ],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": voice_name}
+                }
+            },
+        },
+    }
+    raw_body = json.dumps(payload).encode("utf-8")
+
+    # Rotate starting model across beats to split free-tier RPM cleanly between flash & flash-lite
+    ordered_models = [
+        GEMINI_TTS_MODELS[(model_offset + i) % len(GEMINI_TTS_MODELS)]
+        for i in range(len(GEMINI_TTS_MODELS))
+    ]
+
+    last_err = ""
+    for attempt in range(1, 6):
+        for model in ordered_models:
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{model}:generateContent?key={api_key}"
+            )
+            req = urllib.request.Request(
+                url,
+                data=raw_body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                parts = data["candidates"][0]["content"]["parts"]
+                for p in parts:
+                    inline = p.get("inlineData") or p.get("inline_data")
+                    if inline and inline.get("data"):
+                        mime = inline.get("mimeType") or inline.get("mime_type", "audio/wav")
+                        audio_bytes = base64.b64decode(inline["data"])
+                        if "L16" in mime or "pcm" in mime.lower():
+                            sr = 24000
+                            if "rate=" in mime:
+                                try:
+                                    sr = int(mime.split("rate=")[1].split(";")[0])
+                                except ValueError:
+                                    sr = 24000
+                            with wave.open(dst_raw_wav, "wb") as wf:
+                                wf.setnchannels(1)
+                                wf.setsampwidth(2)
+                                wf.setframerate(sr)
+                                wf.writeframes(audio_bytes)
+                        else:
+                            with open(dst_raw_wav, "wb") as f:
+                                f.write(audio_bytes)
+                        return model
+                last_err = f"No audio inlineData from {model}"
+            except urllib.error.HTTPError as e:
+                body = e.read().decode("utf-8", errors="ignore")
+                last_err = f"{model} HTTP {e.code}: {body[:200]}"
+                if e.code == 429:
+                    print(f"    [429 rate-limit on {model}] trying fallback/waiting...")
+                    continue
+                print(f"    [{model} HTTP {e.code}] {body[:160]}")
+            except Exception as e:
+                last_err = f"{model} error: {e}"
+                print(f"    [{model} err] {e}")
+
+        wait_s = 22 if "429" in last_err else attempt * 3
+        print(f"    waiting {wait_s}s before retry {attempt}/5...")
+        time.sleep(wait_s)
+
+    raise RuntimeError(f"Gemini TTS failed after retries: {last_err}")
 
 
 def generate_tts(episode_json: str, voice_dir: str, custom_voice_dir: str, edge_tts_bin: str) -> None:
@@ -80,13 +222,22 @@ def generate_tts(episode_json: str, voice_dir: str, custom_voice_dir: str, edge_
     os.makedirs(cache_dir, exist_ok=True)
     durations: dict[str, float] = {}
 
-    for beat in episode["beats"]:
+    gemini_key = load_gemini_api_key()
+    use_gemini = bool(gemini_key) and os.environ.get("REELS_TTS_ENGINE", "gemini").lower() != "edge"
+    if use_gemini:
+        print(f"Using Gemini 3.8 TTS Narrator -> voice={DEFAULT_GEMINI_VOICE} (dynamic per-beat emotion!)")
+    else:
+        print(f"Using Edge TTS Narrator fallback -> voice={DEFAULT_EDGE_VOICE}")
+
+    gemini_calls = 0
+    for idx, beat in enumerate(episode["beats"]):
         bid = beat["id"]
         text = beat["narration"]
-        clean_text = sanitize_for_tts(text)
+        mood = beat.get("voiceMood", "misterius")
+        custom_style = beat.get("voiceStyle")
         dst_wav = os.path.join(voice_dir, f"{bid}.wav")
 
-        # Check for optional human dubber override in reels-voice/<ep>/<beat_id>.{wav,mp3,m4a}
+        # 1) Optional human dubber override in reels-voice/<ep>/<beat_id>.{wav,mp3,m4a}
         custom_found = None
         for ext in ("wav", "mp3", "m4a"):
             cand = os.path.join(custom_voice_dir, f"{bid}.{ext}")
@@ -97,22 +248,41 @@ def generate_tts(episode_json: str, voice_dir: str, custom_voice_dir: str, edge_
         if custom_found:
             print(f"  [HUMAN DUB] {bid} <- {custom_found}")
             dur = convert_to_wav(custom_found, dst_wav)
+        elif use_gemini:
+            style_eff = custom_style or MOOD_STYLES.get(mood, MOOD_STYLES["misterius"])
+            key_str = f"gemini38|{DEFAULT_GEMINI_VOICE}|{mood}|{style_eff}|{sanitize_for_tts(text)}"
+            h = hashlib.sha1(key_str.encode()).hexdigest()[:12]
+            cached_wav = os.path.join(cache_dir, f"{bid}_gemini_{DEFAULT_GEMINI_VOICE}_{h}.wav")
+            if os.path.isfile(cached_wav) and os.path.getsize(cached_wav) > 4096:
+                print(f"  [CACHED GEMINI {DEFAULT_GEMINI_VOICE} • {mood}] {bid}")
+            else:
+                if gemini_calls > 0:
+                    # Polite spacing for Free Tier RPM across flash + flash-lite
+                    time.sleep(8.0)
+                print(f"  [GEMINI TTS {DEFAULT_GEMINI_VOICE} • {mood}] {bid} ({len(text)} chars)...")
+                used_model = synth_gemini_tts(
+                    gemini_key, text, DEFAULT_GEMINI_VOICE, mood, custom_style, cached_wav, model_offset=idx
+                )
+                gemini_calls += 1
+                print(f"    generated via {used_model}")
+            dur = convert_to_wav(cached_wav, dst_wav)
         else:
-            key = hashlib.sha1(f"{DEFAULT_VOICE}|{DEFAULT_RATE}|{DEFAULT_PITCH}|{clean_text}".encode()).hexdigest()[:12]
+            clean_text = sanitize_for_tts(text)
+            key = hashlib.sha1(f"{DEFAULT_EDGE_VOICE}|-4%|-2Hz|{clean_text}".encode()).hexdigest()[:12]
             cached_mp3 = os.path.join(cache_dir, f"{bid}_{key}.mp3")
             if os.path.isfile(cached_mp3) and os.path.getsize(cached_mp3) > 1024:
-                print(f"  [CACHED TTS] {bid}")
+                print(f"  [CACHED EDGE TTS] {bid}")
             else:
-                print(f"  [NEURAL TTS] {bid} ({len(clean_text)} chars)...")
+                print(f"  [EDGE TTS] {bid} ({len(clean_text)} chars)...")
                 last_err = None
                 for attempt in range(1, 5):
                     try:
                         subprocess.run(
                             [
                                 edge_tts_bin,
-                                "--voice", DEFAULT_VOICE,
-                                f"--rate={DEFAULT_RATE}",
-                                f"--pitch={DEFAULT_PITCH}",
+                                "--voice", DEFAULT_EDGE_VOICE,
+                                "--rate=-4%",
+                                "--pitch=-2Hz",
                                 "--text", clean_text,
                                 "--write-media", cached_mp3,
                             ],
@@ -123,9 +293,7 @@ def generate_tts(episode_json: str, voice_dir: str, custom_voice_dir: str, edge_
                             break
                     except subprocess.CalledProcessError as exc:
                         last_err = exc
-                        wait_s = attempt * 2.0
-                        print(f"    retry {attempt}/4 in {wait_s:.0f}s...")
-                        time.sleep(wait_s)
+                        time.sleep(attempt * 2.0)
                 if last_err is not None:
                     raise last_err
                 time.sleep(0.7)
@@ -217,14 +385,14 @@ def mix_soundtrack(cues_json: str, voice_dir: str, total_dur_s: float, out_wav: 
         t = float(c["t"])
         val = str(c["value"])
         if val == "cutscene_dung":
-            add_tone(bgm_l, bgm_r, t, 0.80, 112.0, 0.40, "sine", 0.0, 48.0)
-            add_tone(bgm_l, bgm_r, t, 0.55, 220.0, 0.16, "triangle", 0.2, 165.0)
+            add_tone(bgm_l, bgm_r, t, 0.80, 112.0, 0.36, "sine", 0.0, 48.0)
+            add_tone(bgm_l, bgm_r, t, 0.55, 220.0, 0.14, "triangle", 0.2, 165.0)
         elif val == "npc_notice":
-            add_tone(bgm_l, bgm_r, t, 0.20, 440.0, 0.14, "sine", 0.15)
-            add_tone(bgm_l, bgm_r, t + 0.09, 0.26, 587.33, 0.14, "triangle", -0.15)
+            add_tone(bgm_l, bgm_r, t, 0.20, 440.0, 0.12, "sine", 0.15)
+            add_tone(bgm_l, bgm_r, t + 0.09, 0.26, 587.33, 0.12, "triangle", -0.15)
         elif val == "card_swipe":
-            add_tone(bgm_l, bgm_r, t, 0.32, 320.0, 0.20, "triangle", -0.3, 640.0)
-            add_tone(bgm_l, bgm_r, t + 0.12, 0.65, 130.81, 0.28, "sine", 0.0, 98.0)
+            add_tone(bgm_l, bgm_r, t, 0.32, 320.0, 0.18, "triangle", -0.3, 640.0)
+            add_tone(bgm_l, bgm_r, t + 0.12, 0.65, 130.81, 0.26, "sine", 0.0, 98.0)
 
     # 3. Mix Narrator Voiceover WAVs + compute smooth BGM ducking envelope
     ramp = int(0.18 * SAMPLE_RATE)
@@ -248,17 +416,16 @@ def mix_soundtrack(cues_json: str, voice_dir: str, total_dur_s: float, out_wav: 
                 break
             vl = samples[k * 2] / 32768.0
             vr = samples[k * 2 + 1] / 32768.0
-            vox_l[idx] += vl * 0.96
-            vox_r[idx] += vr * 0.96
-            duck_mask[idx] = 0.30
-        # Smooth duck ramp-in and ramp-out around voice clip
+            vox_l[idx] += vl * 1.02
+            vox_r[idx] += vr * 1.02
+            duck_mask[idx] = 0.26
         for r in range(ramp):
             pre = i0 - r
             if 0 <= pre < total_samples:
-                duck_mask[pre] = min(duck_mask[pre], 0.30 + 0.70 * (r / ramp))
+                duck_mask[pre] = min(duck_mask[pre], 0.26 + 0.74 * (r / ramp))
             post = i0 + n_frames + r
             if 0 <= post < total_samples:
-                duck_mask[post] = min(duck_mask[post], 0.30 + 0.70 * (r / ramp))
+                duck_mask[post] = min(duck_mask[post], 0.26 + 0.74 * (r / ramp))
 
     # 4. Final stereo master + smooth 1.8s end fade-out
     fade_samples = int(1.8 * SAMPLE_RATE)
