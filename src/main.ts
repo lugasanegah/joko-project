@@ -1,6 +1,7 @@
 import './styles.css';
 import { io } from 'socket.io-client';
 import { GameEngine, WEB_CHOICE_LAYOUT } from './game/GameEngine';
+import { ReelsEngine } from './reels/ReelsEngine';
 import type { CinemaMode } from './story/StoryManager';
 import type {
   ChatEventPayload,
@@ -10,7 +11,8 @@ import type {
 } from './types';
 
 const params = new URLSearchParams(window.location.search);
-const isObsMode = params.get('obs') === '1' || params.get('clean') === '1';
+const isReelsMode = params.get('reels') === '1';
+const isObsMode = params.get('obs') === '1' || params.get('clean') === '1' || isReelsMode;
 const recordMode = params.get('record') === '1';
 const rawCinema = params.get('cinema');
 const cinemaMode: CinemaMode =
@@ -22,6 +24,32 @@ if (isObsMode || recordMode) {
 document.body.classList.toggle('web-play-mode', isWebPlay);
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+
+if (isReelsMode) {
+  const episodeId = params.get('ep') ?? 'ep01';
+  const reels = new ReelsEngine(canvas, episodeId);
+  if (recordMode) {
+    const exportCanvas = document.createElement('canvas');
+    exportCanvas.width = 720;
+    exportCanvas.height = 1280;
+    const exportCtx = exportCanvas.getContext('2d')!;
+    exportCtx.imageSmoothingEnabled = true;
+    exportCtx.imageSmoothingQuality = 'high';
+    (window as unknown as Record<string, unknown>).__reelsApi = {
+      isReady: () => reels.areAssetsLoaded(),
+      getEpisode: () => reels.episode,
+      setVoiceDurations: (map: Record<string, number>) => reels.setVoiceDurations(map),
+      step: (dt: number) => reels.stepFixed(dt),
+      captureDataUrl: (quality = 0.90) => {
+        exportCtx.drawImage(canvas, 0, 0, exportCanvas.width, exportCanvas.height);
+        return exportCanvas.toDataURL('image/jpeg', quality);
+      },
+      getAudioCues: () => reels.audioCues,
+    };
+  } else {
+    reels.start();
+  }
+} else {
 const badge = document.getElementById('connection-badge') as HTMLSpanElement;
 const audioToggle = document.getElementById('audio-toggle') as HTMLButtonElement;
 const connectForm = document.getElementById('connect-form') as HTMLFormElement;
@@ -232,3 +260,4 @@ document.querySelectorAll<HTMLButtonElement>('[data-sim]').forEach((btn) => {
     });
   });
 });
+}
