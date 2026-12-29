@@ -9,6 +9,10 @@
     <div id="app">
       <div class="stage-wrapper">
         <canvas id="game-canvas" width="1080" height="1920"></canvas>
+        <div id="web-choice-cards" role="group" aria-label="Pilihan cerita" hidden>
+          <button type="button" data-choice-side="left"></button>
+          <button type="button" data-choice-side="right"></button>
+        </div>
       </div>
       <aside id="dev-panel" class="dev-panel">
         <h2>Joko: Sang Petani Solo</h2>
@@ -17,7 +21,9 @@
           <button id="audio-toggle" type="button" class="secondary">🔊 Audio ON</button>
         </div>
 
-        <form id="connect-form" class="control-group">
+        <a id="web-play-link" href="?play=1">Uji rute di web</a>
+
+        <form id="connect-form" class="control-group live-only">
           <label for="username-input">TikTok Username (sedang LIVE)</label>
           <div class="input-row">
             <input id="username-input" type="text" placeholder="contoh: username_live" />
@@ -26,7 +32,7 @@
           <button id="disconnect-btn" type="button" class="secondary">Disconnect</button>
         </form>
 
-        <div class="control-group">
+        <div class="control-group live-only">
           <label>Simulasi Poin TikTok (1 Koin = 1 Poin)</label>
           <div class="sim-buttons">
             <button type="button" data-sim="vote-1">Chat "1" (+1)</button>
@@ -39,7 +45,7 @@
         </div>
 
         <div class="control-group">
-          <label>Kontrol Alur Cerita (36 Section)</label>
+          <label>Kontrol Alur Cerita</label>
           <div class="sim-buttons">
             <button id="btn-next-left" type="button" class="secondary">Pilih 1 Sekarang</button>
             <button id="btn-next-right" type="button" class="secondary">Pilih 2 Sekarang</button>

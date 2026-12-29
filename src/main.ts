@@ -1,6 +1,6 @@
 import './styles.css';
 import { io } from 'socket.io-client';
-import { GameEngine } from './game/GameEngine';
+import { GameEngine, WEB_CHOICE_LAYOUT } from './game/GameEngine';
 import type { CinemaMode } from './story/StoryManager';
 import type {
   ChatEventPayload,
@@ -15,9 +15,11 @@ const recordMode = params.get('record') === '1';
 const rawCinema = params.get('cinema');
 const cinemaMode: CinemaMode =
   rawCinema === 'golden_short' || rawCinema === 'golden' ? rawCinema : 'none';
+const isWebPlay = params.get('play') === '1' && !isObsMode && !recordMode && cinemaMode === 'none';
 if (isObsMode || recordMode) {
   document.body.classList.add('obs-mode');
 }
+document.body.classList.toggle('web-play-mode', isWebPlay);
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 const badge = document.getElementById('connection-badge') as HTMLSpanElement;
@@ -28,8 +30,55 @@ const disconnectBtn = document.getElementById('disconnect-btn') as HTMLButtonEle
 const safeZoneToggle = document.getElementById('safe-zone-toggle') as HTMLInputElement;
 const eventLog = document.getElementById('event-log') as HTMLUListElement;
 
-const engine = new GameEngine(canvas, undefined, cinemaMode);
+let syncWebControls = () => {};
+const engine = new GameEngine(canvas, () => syncWebControls(), cinemaMode, isWebPlay);
 engine.setShowSafeZone(!isObsMode && !recordMode && safeZoneToggle.checked);
+
+const skipButton = document.querySelector<HTMLButtonElement>('#btn-skip-phase')!;
+const leftButton = document.querySelector<HTMLButtonElement>('#btn-next-left')!;
+const rightButton = document.querySelector<HTMLButtonElement>('#btn-next-right')!;
+
+function chooseWebCard(side: 'left' | 'right'): void {
+  const choice = side === 'left' ? engine.story.currentCard.leftChoice : engine.story.currentCard.rightChoice;
+  if (!engine.story.chooseCard(side)) return;
+  const changes = Object.entries(engine.story.lastImpact!.delta)
+    .filter(([, d]) => d !== 0).map(([k, d]) => k + ' ' + (d > 0 ? '+' : '') + d).join(' · ');
+  appendLog(`Pilihan ${side === 'left' ? 1 : 2} · ${choice.label} — ${changes}`);
+}
+
+if (isWebPlay) {
+  badge.textContent = 'Uji rute lokal';
+  const playLink = document.querySelector<HTMLAnchorElement>('#web-play-link')!;
+  playLink.href = './';
+  playLink.textContent = 'Kembali ke mode LIVE';
+
+  const group = document.getElementById('web-choice-cards')!;
+  const buttons = WEB_CHOICE_LAYOUT.map(({ side, x, y, w, h }) => {
+    const button = group.querySelector<HTMLButtonElement>(`[data-choice-side="${side}"]`)!;
+    button.style.left = `${100 * x / canvas.width}%`;
+    button.style.top = `${100 * y / canvas.height}%`;
+    button.style.width = `${100 * w / canvas.width}%`;
+    button.style.height = `${100 * h / canvas.height}%`;
+    button.addEventListener('click', () => {
+      engine.sound.unlock();
+      chooseWebCard(side);
+    });
+    return button;
+  });
+  syncWebControls = () => {
+    const { phase, currentCard } = engine.story;
+    const canChoose = phase === 'voting';
+    group.hidden = !canChoose;
+    leftButton.disabled = !canChoose;
+    rightButton.disabled = !canChoose;
+    skipButton.disabled = canChoose || phase === 'ending';
+    if (canChoose) {
+      buttons[0].setAttribute('aria-label', `Pilihan 1. ${currentCard.leftChoice.label}`);
+      buttons[1].setAttribute('aria-label', `Pilihan 2. ${currentCard.rightChoice.label}`);
+    }
+  };
+  syncWebControls();
+}
 
 if (recordMode) {
   const exportCanvas = document.createElement('canvas');
@@ -108,24 +157,24 @@ function updateBadge(payload: ConnectionStatusPayload): void {
   }
 }
 
-const socket = io();
+const socket = isWebPlay ? null : io();
 
-socket.on('tiktok:status', (payload: ConnectionStatusPayload) => {
+socket?.on('tiktok:status', (payload: ConnectionStatusPayload) => {
   updateBadge(payload);
   appendLog(`Status: ${payload.status}${payload.message ? ` (${payload.message})` : ''}`);
 });
 
-socket.on('tiktok:chat', (payload: ChatEventPayload) => {
+socket?.on('tiktok:chat', (payload: ChatEventPayload) => {
   engine.onChat(payload);
   appendLog(`CHAT @${payload.user.uniqueId}: ${payload.comment}`);
 });
 
-socket.on('tiktok:like', (payload: LikeEventPayload) => {
+socket?.on('tiktok:like', (payload: LikeEventPayload) => {
   engine.onLike(payload);
   appendLog(`LIKE @${payload.user.uniqueId} (+${payload.likeCount})`);
 });
 
-socket.on('tiktok:gift', (payload: GiftEventPayload) => {
+socket?.on('tiktok:gift', (payload: GiftEventPayload) => {
   engine.onGift(payload);
   appendLog(
     `GIFT @${payload.user.uniqueId}: ${payload.giftName} x${payload.repeatCount} (+${payload.totalDiamonds} poin)`,
@@ -151,22 +200,24 @@ safeZoneToggle.addEventListener('change', () => {
   engine.setShowSafeZone(safeZoneToggle.checked);
 });
 
-document.getElementById('btn-next-left')?.addEventListener('click', () => {
+leftButton.addEventListener('click', () => {
   engine.sound.unlock();
-  engine.story.forceResolveNow('left');
+  if (isWebPlay) chooseWebCard('left');
+  else engine.story.forceResolveNow('left');
 });
-document.getElementById('btn-next-right')?.addEventListener('click', () => {
+rightButton.addEventListener('click', () => {
   engine.sound.unlock();
-  engine.story.forceResolveNow('right');
+  if (isWebPlay) chooseWebCard('right');
+  else engine.story.forceResolveNow('right');
 });
-document.getElementById('btn-skip-phase')?.addEventListener('click', () => {
+skipButton.addEventListener('click', () => {
   engine.sound.unlock();
   engine.story.forceResolveNow();
 });
 document.getElementById('btn-reset-run')?.addEventListener('click', () => {
   engine.sound.unlock();
   engine.story.resetRun();
-  appendLog('Run baru dimulai (Section 1 / 36).');
+  appendLog('Cerita dimulai lagi dari sawah.');
 });
 
 document.querySelectorAll<HTMLButtonElement>('[data-sim]').forEach((btn) => {

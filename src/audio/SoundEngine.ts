@@ -9,6 +9,7 @@ const VOICE_PITCH: Record<NpcId | 'joko' | 'narrator', { freq: number; wave: Osc
   hendra: { freq: 165, wave: 'sawtooth' },
   sari: { freq: 420, wave: 'triangle' },
   retno: { freq: 235, wave: 'sine' },
+  ratih: { freq: 340, wave: 'triangle' },
   karto: { freq: 380, wave: 'sine' },
   jago: { freq: 145, wave: 'square' },
   slamet: { freq: 210, wave: 'sawtooth' },

@@ -10,6 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/game/*.ts test/story/*.ts",
     "assets": "python3 scripts/process-assets.py"
   },
   "dependencies": {

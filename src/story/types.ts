@@ -8,12 +8,22 @@ export type CareerTrack =
 
 export type LocationId =
   | 'solo_sawah'
+  | 'sawah_garap'
+  | 'sawah_senja'
   | 'kampung_tetangga'
   | 'pasar_solo'
+  | 'gudang_gabah'
   | 'sekolah_desa'
   | 'kantor_pemda'
+  | 'ruang_slamet'
+  | 'ruang_pelantikan'
+  | 'studio_debat'
   | 'kota_bisnis'
   | 'ruang_vip_hotel'
+  | 'kantor_panggilan'
+  | 'kantor_kpk'
+  | 'posko_warga'
+  | 'dunia_maya'
   | 'alun_alun_demo'
   | 'gedung_parlemen'
   | 'ruang_sidang_dpr'
@@ -28,8 +38,9 @@ export type NpcId =
   | 'hendra'  // Tengkulak & oligarki Jakarta
   | 'sari'    // Jurnalis investigasi Solo
   | 'retno'   // Ketua partai senior
-  | 'karto'   // Sesepuh desa & Si Mpus (kucing oren)
-  | 'jago'    // Bang Jago — Preman Pasar Solo
+  | 'ratih'   // Pendamping warga
+  | 'karto'   // Sesepuh desa & Oyen (kucing oren)
+  | 'jago'    // Bang Sura — Preman Pasar Solo
   | 'slamet'  // Pak Slamet — PNS Korup
   | 'darmi'   // Bu Darmi — Tetangga Joko di Solo
   | 'dika'    // Dika — Anak Sekolah penerima hadiah/beasiswa
@@ -59,6 +70,7 @@ export type CutsceneId =
   | 'cs05_hadiah_dika'
   | 'cs06_deal_hendra'
   | 'cs07_tragedi_laras'
+  | 'cs07b_laras_selamat'
   | 'cs08_joko_bangkit'
   | 'cs08b_sumpah_rakyat'
   | 'cs09_skandal_kpk'
@@ -69,18 +81,34 @@ export type CutsceneId =
   | 'cs14_sidang_dpr'
   | 'cs15_penyidik_kpk'
   | 'cs16_warga_nonton_tv'
-  | 'cs17_diplomasi_global';
+  | 'cs17_diplomasi_global'
+  | 'cs18_pelantikan'
+  | 'cs19_retno'
+  | 'cs20_warga_tertekan'
+  | 'cs21_gudang'
+  | 'cs22_netizen'
+  | 'cs23_ratih'
+  | 'cs24_debat';
 
-export type HeroPose = 'idle' | 'walk' | 'cheer' | 'shock' | 'angry' | 'hurt' | 'fallen';
+export type HeroPose = 'idle' | 'walk' | 'cheer' | 'shock' | 'angry' | 'hurt' | 'fallen'
+  | 'plant' | 'harvest' | 'blush' | 'phone' | 'document' | 'diplomacy' | 'concerned';
 
 export type ActorSpriteId =
   | NpcId
   | 'karto_solo'
   | 'mpus'
   | 'mpus_happy'
+  | 'mpus_sneak'
+  | 'mpus_lean'
+  | 'darmi_kentongan'
+  | 'slamet_shock'
+  | 'karung_beras'
+  | 'mahasiswa_flag'
+  | 'preman_siluet'
   | 'laras_blush'
   | 'laras_happy'
   | 'laras_worried'
+  | 'laras_listen'
   | 'jago_attack'
   | 'preman_1'
   | 'preman_2'
@@ -105,6 +133,7 @@ export interface SceneActor {
   facing?: 'left' | 'right';
   scale?: number;
   bobOffset?: number;
+  enterFrom?: 'left' | 'right';
 }
 
 export interface TransitionInterlude {
@@ -146,6 +175,8 @@ export interface HiddenFlags {
   vengeanceMode: boolean; // True jika Laras tewas oleh preman -> Joko Gila / Tangan Besi!
   helpedDika: boolean;
   premanAllied: boolean;
+  bupatiElected?: boolean;
+  presidentInaugurated?: boolean;
   giftPatronName?: string;
 }
 
@@ -153,10 +184,10 @@ export type KeyObjectId =
   | 'selendang_laras'    // Selendang Batik Laras (Emotional Anchor & penyelamat akal sehat)
   | 'buku_bapak'         // Buku Catatan Almarhum Bapak (Kunci Twist Dalang Utama)
   | 'sertifikat_sawah'   // Sertifikat Sawah Pusaka Solo (Bisa dicuri Darmo / direbut kembali!)
-  | 'kalung_mpus'        // Kalung Lonceng Si Mpus (Pemicu jalur Chaotic & Wali Kota Kucing)
+  | 'kalung_mpus'        // Kalung Lonceng Oyen (Pemicu jalur Chaotic & Wali Kota Kucing)
   | 'flashdisk_bukti'    // Flashdisk Rekaman Suap Pak Slamet & Pak Hendra (Kebal KPK!)
   | 'kunci_sepeda_dika'  // Foto/Kunci Sepeda Dika (Bumerang video viral pembela Joko)
-  | 'lencana_jago'       // Lencana Geng Bang Jago (Perisai nyawa Laras di Malam Teror!)
+  | 'lencana_jago'       // Lencana Geng Bang Sura (Perisai nyawa Laras di Malam Teror!)
   | 'pin_garuda';        // Pin Garuda Istana (Simbol puncak kekuasaan & diplomasi dunia)
 
 export interface KeyObjectMeta {
@@ -170,10 +201,10 @@ export const KEY_OBJECTS: Record<KeyObjectId, KeyObjectMeta> = {
   selendang_laras: { id: 'selendang_laras', shortName: 'Selendang', fullName: 'Selendang Batik Laras', accentColor: '#f43f5e' },
   buku_bapak: { id: 'buku_bapak', shortName: 'Buku Bapak', fullName: 'Buku Catatan Almarhum Bapak', accentColor: '#f59e0b' },
   sertifikat_sawah: { id: 'sertifikat_sawah', shortName: 'Sertifikat', fullName: 'Sertifikat Sawah Pusaka Solo', accentColor: '#10b981' },
-  kalung_mpus: { id: 'kalung_mpus', shortName: 'Kalung Mpus', fullName: 'Kalung Lonceng Si Mpus', accentColor: '#eab308' },
+  kalung_mpus: { id: 'kalung_mpus', shortName: 'Kalung Oyen', fullName: 'Kalung Lonceng Oyen', accentColor: '#eab308' },
   flashdisk_bukti: { id: 'flashdisk_bukti', shortName: 'Flashdisk', fullName: 'Flashdisk Rekaman Suap KPK', accentColor: '#38bdf8' },
   kunci_sepeda_dika: { id: 'kunci_sepeda_dika', shortName: 'Foto Dika', fullName: 'Foto Sepeda Juara Dika', accentColor: '#a855f7' },
-  lencana_jago: { id: 'lencana_jago', shortName: 'Lencana', fullName: 'Lencana Persaudaraan Bang Jago', accentColor: '#f97316' },
+  lencana_jago: { id: 'lencana_jago', shortName: 'Lencana', fullName: 'Lencana Persaudaraan Bang Sura', accentColor: '#f97316' },
   pin_garuda: { id: 'pin_garuda', shortName: 'Pin Garuda', fullName: 'Pin Garuda Istana Merdeka', accentColor: '#ffd166' },
 };
 
@@ -230,7 +261,10 @@ export interface StoryChoice {
     cutsceneId: CutsceneId;
     title: string;
     speaker: string;
+    speakerId?: DialogueBeat['speakerId'];
     dialogue: string;
+    requiresLarasAlive?: boolean;
+    requiresCareer?: CareerTrack;
   };
   outcomeText: string;
   heroPoseAfter: HeroPose;
@@ -255,6 +289,17 @@ export interface DialogueBeat {
   isWhisper?: boolean;
   /** Optional override duration in seconds (auto-calculated from length if omitted) */
   durationSec?: number;
+  /** An unnamed speaker can be heard before Joko learns their identity. */
+  hideIdentity?: boolean;
+  revealItems?: KeyObjectId[];
+  inauguratesPresident?: boolean;
+  stage?: {
+    location?: LocationId;
+    timeOfDay?: TimeOfDay;
+    cast?: SceneActor[];
+    showHero?: boolean;
+    illustration?: CutsceneId;
+  };
 }
 
 export interface CardDialogueScript {
@@ -268,6 +313,8 @@ export interface StoryCard {
   act: 1 | 2 | 3 | 4 | 5 | 6;
   minSection?: number;
   maxSection?: number;
+  /** A callback encounter unlocked by an earlier choice, outside the main section's vote. */
+  scheduledOnly?: boolean;
   careers?: CareerTrack[];
   condition?: (state: GameStoryState) => boolean;
   priority?: number;
@@ -296,6 +343,5 @@ export interface EndingDefinition {
   epilogue: string;
   cutsceneId: CutsceneId;
   rarity: 'common' | 'rare' | 'epic' | 'secret';
-  condition: (state: GameStoryState) => boolean;
-  priority: number;
+  closing: string;
 }

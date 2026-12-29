@@ -1,525 +1,174 @@
-import type { EndingDefinition, GameStoryState } from './types';
+import type { CoreStats, EndingDefinition, GameStoryState } from './types';
 
+// Preserve original IDs for artwork and previously unlocked endings.
 export const ENDINGS: EndingDefinition[] = [
-  // =========================================================================
-  // G. ULTIMATE SECRET ENDINGS (Checked highest priority first!)
-  // =========================================================================
   {
-    id: 'end_36_meta_tiktok',
-    number: 36,
-    category: 'rahasia',
-    rarity: 'secret',
-    priority: 100,
-    title: 'Dalang di Balik Layar',
-    subtitle: 'META ENDING • TIKTOK LIVE',
-    cutsceneId: 'cs12_ending_epic',
-    epilogue:
-      'Di puncak kekacauan, Joko tiba-tiba berhenti dan menatap lurus menembus layar. Ia tersenyum sambil menyebut nama penonton TikTok LIVE yang selama ini mengendalikan seluruh takdirnya.',
-    condition: (s) => Boolean(s.flags.giftPatronName) && s.stats.chaos >= 65 && s.section >= 34,
+    id: 'end_01_bahagia_selamanya_laras', number: 1, category: 'cinta', rarity: 'epic',
+    title: 'Dua Cangkir di Teras', subtitle: 'JANJI YANG TERTUNDA', cutsceneId: 'cs04_nikah_laras',
+    closing: 'Setelah serah terima, kedua keluarga kembali bertemu. Kali ini Laras melingkari tanggal di kalender. Enam pekan kemudian, mereka menikah di kampung.',
+    epilogue: 'Pagi pertama setelah akad, Joko menyeduh teh terlalu pekat. Laras menuang separuhnya ke cangkir kedua. Kali ini mereka punya waktu untuk menghabiskannya.',
   },
   {
-    id: 'end_35_true_golden',
-    number: 35,
-    category: 'rahasia',
-    rarity: 'secret',
-    priority: 98,
-    title: 'Sang Legenda Nusantara',
-    subtitle: 'TRUE GOLDEN ENDING',
-    cutsceneId: 'cs12_ending_epic',
-    epilogue:
-      'Puncak paling sempurna: Joko berdiri sebagai Presiden yang adil, Laras tersenyum di sisinya, Dika tumbuh memimpin generasi baru, dan Kartel Pangan tinggal sejarah. Nama Petani Solo abadi selamanya.',
-    condition: (s) =>
-      s.career === 'presiden' &&
-      s.flags.larasAlive &&
-      s.flags.helpedDika &&
-      s.stats.uang >= 80 &&
-      s.stats.rakyat >= 80 &&
-      s.stats.kuasa >= 80 &&
-      s.flags.dirtyDeals === 0,
+    id: 'end_02_mundur_demi_cinta', number: 2, category: 'cinta', rarity: 'secret',
+    title: 'Pulang Bersama Laras', subtitle: 'PILIHAN KELUARGA', cutsceneId: 'cs04_nikah_laras',
+    closing: 'Joko menuntaskan serah terima dan menolak pencalonan kembali. Laras menggandeng tangan suaminya saat mereka menuruni tangga istana untuk terakhir kali.',
+    epilogue: 'Setiap Kamis Joko kembali ronda. Seusai membatik, Laras membawakan teh ke pos. Nama Joko masih tertulis di papan kampung, di antara dua tetangga yang bergantian berjaga.',
   },
   {
-    id: 'end_34_aliansi_jurnalis',
-    number: 34,
-    category: 'rahasia',
-    rarity: 'secret',
-    priority: 94,
-    title: 'Aliansi Jurnalis Bersih',
-    subtitle: 'SECRET ENDING • BONGKAR KARTEL',
-    cutsceneId: 'cs09_skandal_kpk',
-    epilogue:
-      'Siaran dokumenter live bersama Mbak Sari mengguncang seluruh negeri. Pak Hendra dan Pak Slamet diborgol di malam yang sama — rakyat bersorak di jalanan Solo!',
-    condition: (s) => s.npcs.sari.trust >= 75 && s.flags.dirtyDeals === 0 && s.stats.rakyat >= 65,
+    id: 'end_03_tiran_berdarah', number: 3, category: 'cinta', rarity: 'secret',
+    title: 'Tangan Besi di Solo', subtitle: 'HARGA DENDAM', cutsceneId: 'cs08_joko_bangkit',
+    closing: 'Pos jaga berubah menjadi pos pemeriksaan. Siapa pun yang namanya masuk daftar Joko tak lagi diizinkan berdagang.',
+    epilogue: 'Joko ingin tak ada keluarga lain yang kehilangan orang terkasih. Kini, setiap kali ia melintas, para pedagang menunduk seperti saat Sura menguasai lorong beras.',
   },
   {
-    id: 'end_33_persaudaraan_sejati',
-    number: 33,
-    category: 'rahasia',
-    rarity: 'secret',
-    priority: 92,
-    title: 'Persaudaraan Sejati',
-    subtitle: 'SECRET ENDING • PENGAMPUNAN',
-    cutsceneId: 'cs01_laras_senja',
-    epilogue:
-      'Kang Darmo bersujud menangis di pematang sawah. Joko memeluk sahabat lamanya, membakar kontrak gelap Pak Hendra bersama Laras, dan membangun koperasi desa dari nol.',
-    condition: (s) => s.npcs.darmo.trust >= 70 && s.flags.savedVillage && s.flags.larasAlive,
-  },
-
-  // =========================================================================
-  // A. JALUR CINTA, KELUARGA, & TRAGEDI LARAS (#01–#06)
-  // =========================================================================
-  {
-    id: 'end_03_tiran_berdarah',
-    number: 3,
-    category: 'cinta',
-    rarity: 'secret',
-    priority: 90,
-    title: 'Tiran Berdarah (Dendam Laras)',
-    subtitle: 'DARK ENDING • VENGEANCE',
-    cutsceneId: 'cs08_joko_bangkit',
-    epilogue:
-      'Setelah kepergian Laras, Joko tak lagi mengenal ampun. Markas Bang Jago dan kerajaan bisnis Pak Hendra diratakan dalam semalam — dan Joko memerintah negeri sebagai diktator dingin yang ditakuti.',
-    condition: (s) => !s.flags.larasAlive && s.flags.vengeanceMode && s.stats.kuasa >= 75,
+    id: 'end_05_balas_dendam_jalanan', number: 5, category: 'cinta', rarity: 'rare',
+    title: 'Malam Tanpa Akhir', subtitle: 'JALAN DENDAM', cutsceneId: 'cs03_preman_pasar',
+    closing: 'Joko menyerahkan kunci gudang dan meninggalkan rapat. Setiap malam ia mendatangi satu alamat baru, berharap sampai pada orang yang menyuruh para penyerang.',
+    epilogue: 'Satu per satu saksi menjauh. Di teras Laras, dua cangkir yang ditinggalkan malam itu tak pernah lagi dipakai.',
   },
   {
-    id: 'end_04_presiden_gila',
-    number: 4,
-    category: 'cinta',
-    rarity: 'rare',
-    priority: 88,
-    title: 'Presiden Gila di Istana Kosong',
-    subtitle: 'DARK ENDING • KEHILANGAN AKAL',
-    cutsceneId: 'cs11_kudeta_malam',
-    epilogue:
-      'Joko memenangkan segalanya, namun kewarasannya hancur. Setiap tengah malam ia berbicara dengan kursi kosong di Istana Merdeka sambil menggenggam selendang batik milik Laras.',
-    condition: (s) => !s.flags.larasAlive && s.flags.vengeanceMode && s.stats.chaos >= 65,
+    id: 'end_06_janji_makam_senja', number: 6, category: 'cinta', rarity: 'secret',
+    title: 'Janji di Makam Senja', subtitle: 'MENGIKHLASKAN', cutsceneId: 'cs01_laras_senja',
+    closing: 'Sesudah menyerahkan kesaksian, Joko pergi ke makam Laras. Dika menyusul membawa buku berisi nama keluarga korban. Di halaman terakhir ia menulis jadwal pendampingan pertama.',
+    epilogue: 'Setahun kemudian, rumah batik Laras menjadi tempat singgah keluarga yang akan memberikan kesaksian. Tak seorang pun perlu datang sendirian.',
   },
   {
-    id: 'end_06_janji_makam_senja',
-    number: 6,
-    category: 'cinta',
-    rarity: 'secret',
-    priority: 86,
-    title: 'Janji di Makam Senja',
-    subtitle: 'BITTERSWEET ENDING • PENGAMPUNAN',
-    cutsceneId: 'cs01_laras_senja',
-    epilogue:
-      'Alih-alih menjadi monster, Joko memilih menghentikan siklus dendam. Di lereng Solo ia mendirikan Yayasan Pendidikan & Lumbung Pangan atas nama Laras bersama Dika.',
-    condition: (s) => !s.flags.larasAlive && s.stats.rakyat >= 60 && !s.flags.vengeanceMode,
+    id: 'end_07_sang_ratu_adil', number: 7, category: 'politik', rarity: 'epic',
+    title: 'Buku Terbuka', subtitle: 'AMANAT WARGA', cutsceneId: 'cs12_ending_epic',
+    closing: 'Tim pemeriksa menerbitkan hasilnya. Sejumlah ongkos angkut tidak bisa dijelaskan. Joko menerima koreksi itu dan memanggil perwakilan petani.',
+    epilogue: 'Setiap bulan, daftar harga dipasang di depan gudang. Petani bisa mengajukan keberatan dengan membawa karcis timbang, seperti yang dulu dilakukan Joko di pasar.',
   },
   {
-    id: 'end_05_balas_dendam_jalanan',
-    number: 5,
-    category: 'cinta',
-    rarity: 'rare',
-    priority: 84,
-    title: 'Balas Dendam di Jalanan Solo',
-    subtitle: 'VIGILANTE ENDING',
-    cutsceneId: 'cs03_preman_pasar',
-    epilogue:
-      'Joko menghilang dari berita politik. Setiap malam hujan, satu per satu markas preman dan mafia tanah di Jawa Tengah tumbang oleh sosok bertopi caping misterius.',
-    condition: (s) => !s.flags.larasAlive,
+    id: 'end_08_presiden_tangan_besi', number: 8, category: 'politik', rarity: 'rare',
+    title: 'Presiden Tangan Besi', subtitle: 'KUASA TANPA PENGAWAS', cutsceneId: 'cs08_joko_bangkit',
+    closing: 'Setelah menahan peserta rapat malam itu, Joko kembali menutup pintu. Kali ini petugas melarang pemeriksa membawa salinan keluar.',
+    epilogue: 'Harga beras diumumkan tepat waktu setiap bulan. Tak seorang pun berani bertanya mengapa angka di papan berbeda dengan yang diterima petani.',
   },
   {
-    id: 'end_02_mundur_demi_cinta',
-    number: 2,
-    category: 'cinta',
-    rarity: 'secret',
-    priority: 82,
-    title: 'Mundur Demi Cinta (Damai Berdua)',
-    subtitle: 'ROMANTIC ENDING',
-    cutsceneId: 'cs04_nikah_laras',
-    epilogue:
-      'Di puncak jabatan, Joko meletakkan palu kekuasaan di hadapan kamera: "Kursi bisa dicari lagi, tapi senyum Laras cuma satu." Mereka pulang ke Solo hidup tenang selamanya.',
-    condition: (s) =>
-      s.flags.larasAlive &&
-      s.flags.larasMarried &&
-      s.npcs.laras.trust >= 80 &&
-      s.history.includes('step_down_for_laras'),
+    id: 'end_09_boneka_oligarki', number: 9, category: 'politik', rarity: 'common',
+    title: 'Presiden Boneka', subtitle: 'UTANG BUDI', cutsceneId: 'cs06_deal_hendra',
+    closing: 'Hendra mengirim daftar pemasok yang ia minta sebagai balasan atas kesepakatan mereka dulu. Tanpa pemeriksaan terbuka, daftar itu lolos utuh.',
+    epilogue: 'Tanda tangan di tiap kontrak milik Joko. Yang menentukan harga tetap orang yang dulu menawarkan satu koper uang di pasar.',
   },
   {
-    id: 'end_01_bahagia_selamanya_laras',
-    number: 1,
-    category: 'cinta',
-    rarity: 'epic',
-    priority: 79,
-    title: 'Bahagia Selamanya Bersama Laras',
-    subtitle: 'ROMANTIC EPIC ENDING',
-    cutsceneId: 'cs04_nikah_laras',
-    epilogue:
-      'Joko meraih sukses tanpa kehilangan hati nuraninya. Di teras rumah Solo yang hangat, Joko dan Laras menua bersama ditemani tawa Bu Darmi dan seluruh warga kampung.',
-    condition: (s) =>
-      s.flags.larasAlive &&
-      s.flags.larasMarried &&
-      s.npcs.laras.trust >= 75 &&
-      s.flags.dirtyDeals <= 1 &&
-      s.stats.rakyat >= 65,
-  },
-
-  // =========================================================================
-  // F. CHAOTIC & ABSURD VIRAL (#29–#32)
-  // =========================================================================
-  {
-    id: 'end_29_ufo_panen',
-    number: 29,
-    category: 'chaotic',
-    rarity: 'secret',
-    priority: 95,
-    title: 'Diculik UFO Saat Panen Raya',
-    subtitle: 'SECRET CHAOTIC ENDING',
-    cutsceneId: 'cs12_ending_epic',
-    epilogue:
-      'Cahaya hijau menyinari sawah Solo tengah malam! Ternyata alien dari galaksi lain jauh-jauh datang hanya untuk mengincar resep bibit padi pusaka milik Joko!',
-    condition: (s) => s.stats.chaos >= 95 && s.location === 'solo_sawah',
+    id: 'end_10_kudeta_tengah_malam', number: 10, category: 'politik', rarity: 'rare',
+    title: 'Kursi yang Ditinggalkan', subtitle: 'KOALISI PECAH', cutsceneId: 'cs11_kudeta_malam',
+    closing: 'Saksi yang dulu diminta Joko kini meminta akses yang sama. Ketika ditolak, mereka menarik dukungan. Retno membawa keberatan itu ke rapat koalisi.',
+    epilogue: 'Berbulan-bulan kemudian, Joko mundur dalam tekanan politik. Di depan pagar, Bu Ratih tetap meminta agar risalah rapat terakhir dibuka.',
   },
   {
-    id: 'end_31_walikota_kucing',
-    number: 31,
-    category: 'chaotic',
-    rarity: 'secret',
-    priority: 87,
-    title: 'Wali Kota Kucing Oren (Si Mpus)',
-    subtitle: 'SECRET CHAOTIC ENDING',
-    cutsceneId: 'cs10_debat_nasional',
-    epilogue:
-      'Gara-gara lelucon Netizen +62, nama Si Mpus masuk surat suara dan menang telak 78%! Kucing oren itu resmi dilantik jadi Wali Kota Solo — dan Joko menjadi asisten pribadinya.',
-    condition: (s) => s.flags.adoptedCat && s.stats.chaos >= 70 && s.stats.kuasa < 65,
+    id: 'end_13_raja_pangan', number: 13, category: 'bisnis', rarity: 'epic',
+    title: 'Lumbung Milik Bersama', subtitle: 'USAHA MANDIRI', cutsceneId: 'cs12_ending_epic',
+    closing: 'Koperasi menerima pesanan pertama dari tiga kabupaten. Ongkos giling dan harga beli dicetak di lembar yang sama.',
+    epilogue: 'Beberapa musim kemudian, penggilingan kedua berdiri dari sisa hasil usaha. Setiap anggota, termasuk pemilik sawah terkecil, punya satu suara.',
   },
   {
-    id: 'end_32_time_loop',
-    number: 32,
-    category: 'chaotic',
-    rarity: 'secret',
-    priority: 85,
-    title: 'Time Loop: Andai Angin Mengulang',
-    subtitle: 'SECRET UNBOUND ENDING',
-    cutsceneId: 'cs12_ending_epic',
-    epilogue:
-      'Langit Solo pecah menjadi lautan bintang. Mbah Karto tersenyum sambil memutar jam saku tua — angin berembus mundur, dan Joko terbangun lagi di hari pertama di sawah dengan seluruh ingatannya utuh.',
-    condition: (s) => s.npcs.karto.trust >= 50 && s.stats.chaos >= 78,
+    id: 'end_14_oligarki_bayangan', number: 14, category: 'bisnis', rarity: 'rare',
+    title: 'Oligarki Bayangan', subtitle: 'KENDALI PASAR', cutsceneId: 'cs06_deal_hendra',
+    closing: 'Hendra memasok truk. Joko menentukan siapa yang boleh memakai penggilingan. Dalam setahun, pembeli kecil kehilangan tempat menawar.',
+    epilogue: 'Kini orang datang ke teras Joko untuk meminta harga. Laras menyimpan karcis pasar lama di dekat buku kas, mengingatkan dari mana semuanya bermula.',
   },
   {
-    id: 'end_30_sekte_padi_emas',
-    number: 30,
-    category: 'chaotic',
-    rarity: 'rare',
-    priority: 78,
-    title: 'Pemimpin Sekte Padi Emas',
-    subtitle: 'CHAOTIC ENDING',
-    cutsceneId: 'cs12_ending_epic',
-    epilogue:
-      'Karena lolos dari pengkhianatan, hama, dan skandal berkali-kali secara ajaib, ribuan warga menganggap Joko utusan langit pembawa panen abadi!',
-    condition: (s) => s.stats.rakyat >= 80 && s.stats.chaos >= 80,
-  },
-
-  // =========================================================================
-  // E. EARLY / HARD COLLAPSE TRAGEDIES (#24–#28) & NPC SOLO (#19–#23)
-  // =========================================================================
-  {
-    id: 'end_22_ott_kpk_slamet',
-    number: 22,
-    category: 'solo_npc',
-    rarity: 'common',
-    priority: 89,
-    title: 'Dikhianati PNS Korup (OTT KPK)',
-    subtitle: 'TRAGIC ENDING • ROMPI ORANYE',
-    cutsceneId: 'cs09_skandal_kpk',
-    epilogue:
-      'Pak Slamet menyelamatkan dirinya sendiri sebagai saksi kunci, sementara Mbak Sari menayangkan rekaman transaksimu live! Joko resmi mengenakan rompi oranye di depan kamera.',
-    condition: (s) => s.flags.dirtyDeals >= 3 && (s.npcs.sari.status === 'rival' || s.npcs.slamet.status === 'betrayed'),
+    id: 'end_17_pabrik_disita', number: 17, category: 'bisnis', rarity: 'common',
+    title: 'Penggilingan Disita', subtitle: 'RISIKO USAHA', cutsceneId: 'cs06_deal_hendra',
+    closing: 'Dua musim panen buruk membuat mesin lebih sering diam. Setelah tiga angsuran terlewat, bank mengambil mesin yang dijaminkan.',
+    epilogue: 'Joko mengembalikan sisa gabah kepada pemiliknya. Besok ia kembali menyewa penggilingan, kali ini dengan utang yang masih harus dilunasi.',
   },
   {
-    id: 'end_23_diusir_bu_darmi',
-    number: 23,
-    category: 'solo_npc',
-    rarity: 'common',
-    priority: 83,
-    title: 'Diusir Emak-Emak Kampung',
-    subtitle: 'SOLO ENDING • BU DARMI',
-    cutsceneId: 'cs09_skandal_kpk',
-    epilogue:
-      'Karena lupa daratan dan sombong pada kampung sendiri, Bu Darmi memimpin ratusan emak-emak Solo mengepung rumah mewah Joko dengan panci dan spanduk sindiran viral!',
-    condition: (s) => s.npcs.darmi.trust <= -25 && s.stats.rakyat <= 25,
+    id: 'end_22_ott_kpk_slamet', number: 22, category: 'solo_npc', rarity: 'common',
+    title: 'Nama di Lembar Terakhir', subtitle: 'PERTANGGUNGJAWABAN', cutsceneId: 'cs09_skandal_kpk',
+    closing: 'Pemeriksa menemukan aliran dana yang melibatkan Joko sendiri. Joko menyerahkan catatan asli. Seusai pemeriksaan lanjutan, ia ditahan.',
+    epilogue: 'Joko melepas jabatannya selama perkara berjalan. Di Solo, para anggota koperasi untuk pertama kalinya dapat membaca salinan lengkap pengeluaran yang dulu dirahasiakan.',
   },
   {
-    id: 'end_25_revolusi_rakyat',
-    number: 25,
-    category: 'tragedi',
-    rarity: 'common',
-    priority: 81,
-    title: 'Revolusi Rakyat & Mahasiswa',
-    subtitle: 'COLLAPSE ENDING • RAKYAT = 0',
-    cutsceneId: 'cs11_kudeta_malam',
-    epilogue:
-      'Raka memimpin puluhan ribu mahasiswa dan warga membanjiri alun-alun. Pagar istana jebol — kekuasaan Joko runtuh ditelan amarah rakyat sendiri.',
-    condition: (s) => s.stats.rakyat <= 0,
+    id: 'end_25_revolusi_rakyat', number: 25, category: 'tragedi', rarity: 'common',
+    title: 'Mandat Dikembalikan', subtitle: 'KEPERCAYAAN HABIS', cutsceneId: 'cs11_kudeta_malam',
+    closing: 'Rapat anggota berakhir tanpa satu pun suara untuk Joko. Ia menandatangani surat pengunduran diri dan melepaskan semua jabatan publiknya.',
+    epilogue: 'Pengurus baru membuka pintu gudang. Untuk menjual panennya, Joko mengambil nomor antrean yang sama seperti petani lain.',
   },
   {
-    id: 'end_26_utang_pinjol',
-    number: 26,
-    category: 'tragedi',
-    rarity: 'common',
-    priority: 80,
-    title: 'Tenggelam Utang Pinjol',
-    subtitle: 'COLLAPSE ENDING • UANG = 0',
-    cutsceneId: 'cs02_betrayal_darmo',
-    epilogue:
-      'Kas benar-benar habis tak tersisa. Traktor disita, sawah digadai, dan penagih utang lintas provinsi mengetuk pintu rumah Joko setiap fajar.',
-    condition: (s) => s.stats.uang <= 0,
+    id: 'end_26_utang_pinjol', number: 26, category: 'tragedi', rarity: 'common',
+    title: 'Kas Terakhir', subtitle: 'USAHA TERHENTI', cutsceneId: 'cs02_betrayal_darmo',
+    closing: 'Joko menghentikan pengiriman dan mengembalikan gabah titipan. Hasil penjualan peralatan dipakai untuk membayar upah yang tertunda.',
+    epilogue: 'Setelah melunasi upah, Joko melepaskan semua jabatannya. Musim berikutnya ia kembali bekerja di petak keluarga.',
   },
   {
-    id: 'end_19_warisan_dika',
-    number: 19,
-    category: 'solo_npc',
-    rarity: 'epic',
-    priority: 77,
-    title: 'Pahlawan Anak Sekolah (Warisan Dika)',
-    subtitle: 'INSPIRING ENDING',
-    cutsceneId: 'cs05_hadiah_dika',
-    epilogue:
-      'Lima belas tahun kemudian, Dika — anak yatim yang dulu kau beri sepeda dan beasiswa — lulus sebagai insinyur pertanian dan berdiri menggantikan Joko memimpin gerakan pangan bersih!',
-    condition: (s) => s.flags.helpedDika && s.npcs.dika.trust >= 65 && s.stats.rakyat >= 70 && s.flags.dirtyDeals <= 1,
+    id: 'end_33_persaudaraan_sejati', number: 33, category: 'rahasia', rarity: 'secret',
+    title: 'Persaudaraan Sejati', subtitle: 'KEPERCAYAAN KEDUA', cutsceneId: 'cs01_laras_senja',
+    closing: 'Darmo membaca pengakuannya sampai habis di depan anggota. Sesudah meninjau catatannya, mereka mengizinkan ia kembali bekerja di bawah pengawasan.',
+    epilogue: 'Joko dan Darmo berbagi satu rantang di pematang. Di gudang, setiap pengeluaran kini membutuhkan dua tanda tangan. Malam itu, Laras membawakan teh untuk dua sahabat lama itu.',
   },
   {
-    id: 'end_20_bos_pasar_preman',
-    number: 20,
-    category: 'solo_npc',
-    rarity: 'rare',
-    priority: 75,
-    title: 'Bos Besar Pasar & Preman Solo',
-    subtitle: 'UNDERWORLD ENDING • BANG JAGO',
-    cutsceneId: 'cs03_preman_pasar',
-    epilogue:
-      'Joko dan Bang Jago menguasai seluruh jalur logistik pasar Jawa Tengah. Ditakuti para tengkulak besar, tapi pedagang kecil tak pernah lagi dipalak!',
-    condition: (s) => s.flags.premanAllied && s.npcs.jago.trust >= 50 && s.stats.kuasa >= 55,
+    id: 'end_34_aliansi_jurnalis', number: 34, category: 'rahasia', rarity: 'secret',
+    title: 'Suara Para Saksi', subtitle: 'LIPUTAN BERSAMA', cutsceneId: 'cs09_skandal_kpk',
+    closing: 'Sari mengecek kesaksian dengan catatan angkutan. Joko menemui keluarga satu per satu untuk meminta izin sebelum liputan terbit.',
+    epilogue: 'Laporan itu membuka kembali penyelidikan atas penyerangan di Solo. Dua orang yang membiayai serangan ditahan. Nama para saksi lain tetap terlindungi.',
   },
   {
-    id: 'end_21_kartel_birokrat',
-    number: 21,
-    category: 'solo_npc',
-    rarity: 'common',
-    priority: 74,
-    title: 'Kartel Birokrat (Duo Pak Slamet)',
-    subtitle: 'CORRUPT ENDING',
-    cutsceneId: 'cs06_deal_hendra',
-    epilogue:
-      'Bersama Pak Slamet, Joko membangun kerajaan proyek fiktif paling rapi se-Jawa. Dompet mereka menebal tiap bulan, sementara rakyat hanya bisa menghela napas.',
-    condition: (s) => s.flags.dirtyDeals >= 4 && s.npcs.slamet.trust >= 30,
-  },
-
-  // =========================================================================
-  // B. POLITIK & PRESIDEN (#07–#12)
-  // =========================================================================
-  {
-    id: 'end_07_sang_ratu_adil',
-    number: 7,
-    category: 'politik',
-    rarity: 'epic',
-    priority: 76,
-    title: 'Sang Ratu Adil (Presiden Legendaris)',
-    subtitle: 'POLITICAL EPIC ENDING',
-    cutsceneId: 'cs12_ending_epic',
-    epilogue:
-      'Dari petani Solo menjadi Presiden paling dicintai dalam sejarah. Kartel Pangan dibubarkan, petani berdaulat, dan Trump, Xi, serta Putin menghormati ketegasan Indonesia.',
-    condition: (s) => (s.career === 'presiden' || s.career === 'pejabat') && s.stats.rakyat >= 75 && s.stats.kuasa >= 65 && s.flags.dirtyDeals <= 1,
+    id: 'end_35_true_golden', number: 35, category: 'rahasia', rarity: 'secret',
+    title: 'Sang Legenda Nusantara', subtitle: 'TRUE GOLDEN ENDING', cutsceneId: 'cs12_ending_epic',
+    closing: 'Pemeriksaan membuktikan harga dipotong sebelum gabah ditimbang. Kontrak tunggal dibatalkan. Di Solo, petani memilih sendiri pembeli mereka untuk pertama kalinya.',
+    epilogue: 'Bertahun kemudian, Dika menunjukkan buku timbang kepada murid-muridnya. Di teras, Joko dan Laras mendengar seorang anak bertanya mengapa petani dulu harus takut meminta kuitansi.',
   },
   {
-    id: 'end_10_kudeta_tengah_malam',
-    number: 10,
-    category: 'politik',
-    rarity: 'rare',
-    priority: 73,
-    title: 'Kudeta Tengah Malam',
-    subtitle: 'POLITICAL BETRAYAL ENDING',
-    cutsceneId: 'cs11_kudeta_malam',
-    epilogue:
-      'Baru 100 hari menjabat, Bu Retno dan koalisi parlemen mengetuk palu pemakzulan di tengah hujan deras. "Di politik, Joko, tak ada kawan abadi."',
-    condition: (s) => (s.career === 'presiden' || s.career === 'pejabat') && (s.npcs.retno.status === 'scheming' || s.npcs.retno.status === 'rival') && s.stats.rakyat < 55,
-  },
-  {
-    id: 'end_08_presiden_tangan_besi',
-    number: 8,
-    category: 'politik',
-    rarity: 'rare',
-    priority: 72,
-    title: 'Presiden Tangan Besi',
-    subtitle: 'AUTHORITARIAN ENDING',
-    cutsceneId: 'cs08_joko_bangkit',
-    epilogue:
-      'Joko memenangkan kursi Istana dengan tangan besi. Demo mahasiswa Raka dibubarkan dan kritik dibungkam — negara "tenang", tapi warga Solo tak lagi mengenalinya.',
-    condition: (s) => (s.career === 'presiden' || s.career === 'tangan_besi') && s.stats.kuasa >= 80 && s.stats.rakyat < 45,
-  },
-  {
-    id: 'end_09_boneka_oligarki',
-    number: 9,
-    category: 'politik',
-    rarity: 'common',
-    priority: 71,
-    title: 'Presiden Boneka Oligarki',
-    subtitle: 'POLITICAL ENDING',
-    cutsceneId: 'cs06_deal_hendra',
-    epilogue:
-      'Joko tersenyum di foto resmi Istana Merdeka. Namun setiap kali palu kebijakan diketuk, Pak Hendra-lah yang menuliskan naskahnya dari balik tirai.',
-    condition: (s) => (s.career === 'presiden' || s.career === 'pejabat') && s.flags.hendraDebt >= 2,
-  },
-  {
-    id: 'end_11_presiden_viral',
-    number: 11,
-    category: 'politik',
-    rarity: 'rare',
-    priority: 70,
-    title: 'Presiden Viral TikTok',
-    subtitle: 'VIRAL POLITICAL ENDING',
-    cutsceneId: 'cs10_debat_nasional',
-    epilogue:
-      'Netizen +62 mengantarkan Joko ke Istana bukan lewat pidato kaku, melainkan tren joget panen dan balasan debat paling ikonik se-Nusantara!',
-    condition: (s) => s.stats.chaos >= 70 && s.stats.rakyat >= 55 && (s.career === 'presiden' || s.career === 'chaotic'),
-  },
-  {
-    id: 'end_12_bupati_abadi_solo',
-    number: 12,
-    category: 'politik',
-    rarity: 'common',
-    priority: 68,
-    title: 'Bupati Abadi Solo',
-    subtitle: 'REGIONAL HERO ENDING',
-    cutsceneId: 'cs05_hadiah_dika',
-    epilogue:
-      'Joko menolak godaan Jakarta dan memilih tetap memimpin Solo. Kota kelahirannya tumbuh menjadi surga pangan modern yang dicintai warga seumur hidup.',
-    condition: (s) => s.career === 'pejabat' && s.stats.rakyat >= 60,
-  },
-
-  // =========================================================================
-  // C. PENGUSAHA & KONGLOMERAT (#13–#18)
-  // =========================================================================
-  {
-    id: 'end_13_raja_pangan',
-    number: 13,
-    category: 'bisnis',
-    rarity: 'epic',
-    priority: 67,
-    title: 'Raja Pangan Nusantara',
-    subtitle: 'BUSINESS EPIC ENDING',
-    cutsceneId: 'cs12_ending_epic',
-    epilogue:
-      'Beras organik Solo diekspor ke 50 negara meski sempat dihantam tarif global! Para petani desa ikut memegang saham perusahaan dan hidup makmur bersama.',
-    condition: (s) => s.career === 'pengusaha' && s.stats.uang >= 75 && s.stats.rakyat >= 60,
-  },
-  {
-    id: 'end_14_oligarki_bayangan',
-    number: 14,
-    category: 'bisnis',
-    rarity: 'rare',
-    priority: 66,
-    title: 'Oligarki Bayangan',
-    subtitle: 'SHADOW TYCOON ENDING',
-    cutsceneId: 'cs06_deal_hendra',
-    epilogue:
-      'Joko tak perlu repot jadi Presiden — seluruh menteri, ketua partai, dan pejabat justru antre di ruang VIP menaranya untuk meminta restu!',
-    condition: (s) => s.career === 'pengusaha' && s.stats.uang >= 80 && s.stats.kuasa >= 65,
-  },
-  {
-    id: 'end_15_kripto_gabah',
-    number: 15,
-    category: 'bisnis',
-    rarity: 'rare',
-    priority: 65,
-    title: 'Miliarder Kripto $GABAH',
-    subtitle: 'CHAOTIC TYCOON ENDING',
-    cutsceneId: 'cs10_debat_nasional',
-    epilogue:
-      'Ide iseng tokenisasi gabah Solo meledak di pasar global berkat Netizen +62! Satu kampung Bu Darmi mendadak membeli mobil sport warna hijau padi.',
-    condition: (s) => s.stats.uang >= 65 && s.stats.chaos >= 70,
-  },
-  {
-    id: 'end_18_kaisar_angkringan',
-    number: 18,
-    category: 'bisnis',
-    rarity: 'rare',
-    priority: 64,
-    title: 'Kaisar Angkringan Eropa',
-    subtitle: 'PLOT TWIST BUSINESS ENDING',
-    cutsceneId: 'cs01_laras_senja',
-    epilogue:
-      'Plot twist bisnis paling absurd: ekspor beras terhambat, tapi nasi kucing dan wedang jahe Solo malah meledak! Joko membuka 10.000 cabang Angkringan dari Paris hingga Tokyo.',
-    condition: (s) => s.stats.chaos >= 55 && s.stats.uang >= 50,
-  },
-  {
-    id: 'end_16_buronan_interpol',
-    number: 16,
-    category: 'bisnis',
-    rarity: 'common',
-    priority: 62,
-    title: 'Buronan Interpol (Rugpull)',
-    subtitle: 'BUSINESS BETRAYAL ENDING',
-    cutsceneId: 'cs02_betrayal_darmo',
-    epilogue:
-      'Partner bisnismu kabur membawa dana IPO triliunan rupiah. Joko dijadikan kambing hitam dan terpaksa menghilang lewat pelabuhan malam.',
-    condition: (s) => s.career === 'pengusaha' && (s.npcs.darmo.status === 'betrayed' || s.npcs.hendra.status === 'rival') && s.stats.uang < 45,
-  },
-  {
-    id: 'end_17_pabrik_disita',
-    number: 17,
-    category: 'bisnis',
-    rarity: 'common',
-    priority: 61,
-    title: 'Pabrik Disita Bank',
-    subtitle: 'BANKRUPT ENDING',
-    cutsceneId: 'cs06_deal_hendra',
-    epilogue:
-      'Utang ekspansi ke Pak Hendra menjerat leher. Gudang beras Solo resmi dipasangi papan sitaan bank di bawah hujan sore.',
-    condition: (s) => s.flags.hendraDebt >= 2 && s.stats.uang <= 35,
-  },
-
-  // =========================================================================
-  // E. REMAINING TRAGEDIES & FALLBACK ENDINGS (#24, #27, #28)
-  // =========================================================================
-  {
-    id: 'end_24_ditusuk_sahabat',
-    number: 24,
-    category: 'tragedi',
-    rarity: 'common',
-    priority: 55,
-    title: 'Ditusuk Sahabat Sendiri',
-    subtitle: 'BETRAYAL ENDING',
-    cutsceneId: 'cs02_betrayal_darmo',
-    epilogue:
-      'Kang Darmo yang dulu berbagi bekal di pematang sawah kini duduk di kursimu sambil memegang sertifikat Sawah Pusaka Solo.',
-    condition: (s) => s.npcs.darmo.status === 'betrayed' || s.npcs.darmo.trust <= -30,
-  },
-  {
-    id: 'end_27_fitnah_buzzer',
-    number: 27,
-    category: 'tragedi',
-    rarity: 'common',
-    priority: 50,
-    title: 'Hancur oleh Fitnah Buzzer',
-    subtitle: 'CANCEL CULTURE ENDING',
-    cutsceneId: 'cs09_skandal_kpk',
-    epilogue:
-      'Video fitnah buatan buzzer Pak Hendra menembus 60 juta views di Netizen +62. Tanpa pembelaan Mbak Sari maupun Dika, karier Joko tamat dalam semalam.',
-    condition: (s) => s.npcs.hendra.status === 'rival' && s.stats.rakyat <= 35,
-  },
-  {
-    id: 'end_28_pertapa_lawu',
-    number: 28,
-    category: 'tragedi',
-    rarity: 'rare',
-    priority: 1, // Graceful universal fallback if no higher-priority ending matched!
-    title: 'Pertapa Lereng Gunung Lawu',
-    subtitle: 'SOLITUDE ENDING',
-    cutsceneId: 'cs01_laras_senja',
-    epilogue:
-      'Setelah semua badai pengkhianatan, politik, dan ambisi berlalu, Joko meletakkan semuanya dan menghilang ke kabut sunyi lereng Gunung Lawu — menjadi legenda lisan rakyat Solo.',
-    condition: () => true,
+    id: 'end_36_meta_tiktok', number: 36, category: 'rahasia', rarity: 'secret',
+    title: 'Dalang di Balik Layar', subtitle: 'TIKTOK LIVE', cutsceneId: 'cs12_ending_epic',
+    closing: 'Sesudah menutup akses pemeriksa, Joko melihat namanya sendiri di layar siaran. Sebuah nama penonton muncul di atasnya.',
+    epilogue: 'Joko menatap kamera. “Tadi saya bilang semua keputusan ada di tangan saya. Tapi sejak di sawah, siapa yang memilihkan jalan untuk saya?”',
   },
 ];
 
-export function resolveEnding(state: GameStoryState): EndingDefinition {
-  const sorted = [...ENDINGS].sort((a, b) => b.priority - a.priority);
-  for (const ending of sorted) {
-    if (ending.condition(state)) {
-      return ending;
+export type ScoredEnding = EndingDefinition & { score: number };
+
+export function finalScore({ uang, rakyat, kuasa, chaos }: CoreStats): number {
+  return Math.round((uang + rakyat + kuasa + (100 - chaos)) / 4);
+}
+
+function definition(number: number): EndingDefinition {
+  const result = ENDINGS.find(e => e.number === number);
+  if (!result) throw new Error(`Ending tidak terdaftar: ${number}`);
+  return result;
+}
+
+// Only explicit closing decisions may end a run. Scores refine the consequence
+// of a decision within its own story, never choose a different storyline.
+export function resolveEnding(s: GameStoryState): ScoredEnding | null {
+  // Compute only on a terminal edge, after the final card has taken effect.
+  const ending = (number: number, score = finalScore(s.stats)): ScoredEnding =>
+    ({ ...definition(number), score });
+  const last = s.history.at(-1);
+  switch (last) {
+    case 'krisis_kas:right': return ending(26);
+    case 'krisis_mandat:right': return ending(25);
+    case 'duka_saksi:left': return ending(6);
+    case 'duka_saksi:right': return ending(34);
+    case 'duka_dendam:left': return ending(5);
+    case 'duka_dendam:right': return ending(3);
+    case 'usaha_anggota:left': return ending(33);
+    case 'usaha_anggota:right': return ending(13);
+    case 'usaha_modal:left': return ending(14);
+    case 'usaha_modal:right': {
+      const score = finalScore(s.stats);
+      if (score < 65) return ending(17, score);
+      return { ...ending(13, score),
+        closing: 'Dua musim panen buruk menguras cadangan. Anggota bergantian membawa pesanan dari luar desa agar mesin tetap bekerja. Tiga tahun kemudian, Joko menyerahkan bukti pelunasan kepada rapat anggota.' };
     }
+    case 'act6_s35_pilihan_hati_laras:left':
+      return ending(s.flags.larasMarried ? 2 : 1);
+    case 'act6_s36_keputusan_final:left': {
+      const score = finalScore(s.stats);
+      if (s.history.includes('act5_s25_skandal_kpk_sari:right') ||
+          s.history.includes('act3_s18_deal_gelap_vip:left') ||
+          s.history.includes('act2_s7_pak_slamet_pns:left')) return ending(22, score);
+      if (s.flags.presidentInaugurated && s.flags.larasMarried && s.flags.larasAlive &&
+          s.flags.helpedDika && !s.flags.vengeanceMode && s.flags.dirtyDeals === 0 &&
+          score >= 70) return ending(35, score);
+      return ending(7, score);
+    }
+    case 'act6_s36_keputusan_final:right':
+      if (s.flags.giftPatronName && s.stats.chaos >= 65) return ending(36);
+      if (s.history.includes('act6_s33_kudeta_tengah_malam:right')) return ending(8);
+      return ending(s.flags.hendraDebt > 0 ? 9 : 10);
+    default: return null;
   }
-  return ENDINGS[ENDINGS.length - 1];
 }

@@ -1,3 +1,5 @@
+import { STAT_KEYS } from '../story/impact';
+import { ENDINGS } from '../story/endings';
 import { SoundEngine, type BgmTrack } from '../audio/SoundEngine';
 import { StoryManager, type CinemaMode } from '../story/StoryManager';
 import {
@@ -21,6 +23,12 @@ export interface RecordedAudioEvent {
 }
 
 export type { HeroPose };
+
+// The web buttons use the same bounds as the two stationary cards on the canvas.
+export const WEB_CHOICE_LAYOUT = [
+  { side: 'left', x: 68, y: 684, w: 438, h: 644 },
+  { side: 'right', x: 574, y: 684, w: 438, h: 644 },
+] as const;
 
 interface LeafParticle {
   x: number;
@@ -59,12 +67,22 @@ interface GiftAlert {
 
 const LOCATION_LABELS: Record<LocationId, string> = {
   solo_sawah: 'SAWAH SOLO',
+  sawah_garap: 'SAWAH LERENG LAWU',
+  sawah_senja: 'PEMATANG SAWAH SOLO',
   kampung_tetangga: 'KAMPUNG SOLO',
   pasar_solo: 'PASAR SOLO',
+  gudang_gabah: 'GUDANG GABAH SOLO',
   sekolah_desa: 'SEKOLAH DESA',
   kantor_pemda: 'PEMDA SOLO',
+  ruang_slamet: 'RUANG PAK SLAMET',
+  ruang_pelantikan: 'RUANG PELANTIKAN',
+  studio_debat: 'STUDIO DEBAT NASIONAL',
   kota_bisnis: 'JAKARTA BISNIS',
   ruang_vip_hotel: 'RUANG VIP HOTEL',
+  kantor_panggilan: 'KANTOR RAPAT JAKARTA',
+  kantor_kpk: 'KANTOR KPK',
+  posko_warga: 'POSKO WARGA',
+  dunia_maya: 'LINIMASA PENONTON',
   alun_alun_demo: 'ALUN-ALUN DEMO',
   gedung_parlemen: 'PARLEMEN / TV',
   ruang_sidang_dpr: 'SIDANG DPR / KPK',
@@ -76,13 +94,14 @@ const CUTSCENE_FILES: Record<CutsceneId, string> = {
   cs01_laras_senja: 'cs01-laras-senja.jpg',
   cs02_betrayal_darmo: 'cutscene-betrayal.jpg',
   cs03_preman_pasar: 'cs03-preman-pasar.jpg',
-  cs03b_luka_joko: 'cs03b-luka-joko.jpg',
+  cs03b_luka_joko: 'cs03b-luka-joko-revisi.jpg',
   cs04_nikah_laras: 'cs04-nikah-laras.jpg',
   cs05_hadiah_dika: 'cs05-hadiah-dika.jpg',
   cs06_deal_hendra: 'cs06-deal-hendra.jpg',
   cs07_tragedi_laras: 'cs07-tragedi-laras.jpg',
+  cs07b_laras_selamat: 'cs07b-laras-selamat.jpg',
   cs08_joko_bangkit: 'cs08-joko-bangkit.jpg',
-  cs08b_sumpah_rakyat: 'cs08b-sumpah-rakyat.jpg',
+  cs08b_sumpah_rakyat: 'cs08b-sumpah-revisi.jpg',
   cs09_skandal_kpk: 'cs09-skandal-kpk.jpg',
   cs10_debat_nasional: 'cs10-debat-nasional.jpg',
   cs11_kudeta_malam: 'cs11-kudeta-malam.jpg',
@@ -92,15 +111,50 @@ const CUTSCENE_FILES: Record<CutsceneId, string> = {
   cs15_penyidik_kpk: 'cs15-penyidik-kpk.jpg',
   cs16_warga_nonton_tv: 'cs16-warga-nonton-tv.jpg',
   cs17_diplomasi_global: 'cs17-diplomasi-global.jpg',
+  cs18_pelantikan: 'cs18-pelantikan.jpg',
+  cs19_retno: 'cs19-retno.jpg',
+  cs20_warga_tertekan: 'cs20-warga-tertekan.jpg',
+  cs21_gudang: 'cs21-gudang.jpg',
+  cs22_netizen: 'cs22-netizen.jpg',
+  cs23_ratih: 'cs23-ratih.jpg',
+  cs24_debat: 'cs24-debat.jpg',
+};
+
+const FULL_FRAME_CUTSCENES = new Set<CutsceneId>([
+  'cs03b_luka_joko',
+  'cs07b_laras_selamat',
+  'cs08b_sumpah_rakyat',
+  'cs14_sidang_dpr',
+  'cs15_penyidik_kpk',
+  'cs17_diplomasi_global',
+]);
+
+const ITEM_INTRO_TEXT: Record<KeyObjectId, string> = {
+  buku_bapak: 'Buku timbang dan catatan kecil yang disimpan Bapak di lumbung.',
+  sertifikat_sawah: 'Surat yang mencatat kepemilikan sawah keluarga Joko di kaki Lawu.',
+  kalung_mpus: 'Lonceng kecil dari laci Mbah Karto. Joko menyimpannya sampai Oyen betah.',
+  selendang_laras: 'Batik buatan Laras, dibawa ke pematang bersama teh hangat.',
+  flashdisk_bukti: 'Salinan percakapan di ruang Pak Slamet yang disimpan Joko dan Sari.',
+  kunci_sepeda_dika: 'Kenang-kenangan dari hari Dika menerima sepeda setelah lomba.',
+  lencana_jago: 'Tanda yang diberikan Bang Sura kepada Joko.',
+  pin_garuda: 'Pin yang diterima Joko pada hari pelantikannya.',
 };
 
 const LOCATION_BG_FILES: Partial<Record<LocationId, string>> = {
+  sawah_garap: 'bg-sawah-garap.jpg',
+  sawah_senja: 'bg-sawah-senja.jpg',
   kampung_tetangga: 'bg-kampung-tetangga.jpg',
-  pasar_solo: 'bg-pasar-solo.jpg',
-  sekolah_desa: 'bg-sekolah-desa.jpg',
+  pasar_solo: 'bg-pasar-solo-revisi.jpg',
+  gudang_gabah: 'bg-gudang-gabah-malam.jpg',
+  sekolah_desa: 'bg-sekolah-desa-revisi.jpg',
   kantor_pemda: 'bg-kantor-pemda.jpg',
+  ruang_slamet: 'bg-ruang-slamet.jpg',
+  ruang_pelantikan: 'bg-pelantikan-presiden.jpg',
   kota_bisnis: 'bg-kota-bisnis.jpg',
   ruang_vip_hotel: 'bg-ruang-vip-hotel.jpg',
+  kantor_panggilan: 'bg-kantor-panggilan.jpg',
+  kantor_kpk: 'bg-kantor-kpk.jpg',
+  posko_warga: 'bg-posko-warga.jpg',
   alun_alun_demo: 'bg-alun-alun-demo.jpg',
   gedung_parlemen: 'bg-gedung-parlemen.jpg',
   ruang_sidang_dpr: 'bg-ruang-sidang-dpr.jpg',
@@ -109,6 +163,9 @@ const LOCATION_BG_FILES: Partial<Record<LocationId, string>> = {
 };
 
 const LOCATION_BG_FALLBACKS: Partial<Record<LocationId, LocationId>> = {
+  ruang_slamet: 'kantor_pemda',
+  ruang_pelantikan: 'ruang_sidang_dpr',
+  studio_debat: 'ruang_sidang_dpr',
   ruang_vip_hotel: 'kota_bisnis',
   alun_alun_demo: 'kantor_pemda',
   ruang_sidang_dpr: 'gedung_parlemen',
@@ -116,12 +173,15 @@ const LOCATION_BG_FALLBACKS: Partial<Record<LocationId, LocationId>> = {
 };
 
 const V2_EXTRA_SPRITES: Record<string, string> = {
-  'npc-karto_solo': 'npc-karto-solo.png',
+  'npc-karto_solo': 'npc-karto-konsisten.png',
+  'npc-slamet_shock': 'npc-slamet-shock.png',
+  'npc-karung_beras': 'prop-karung-beras.png',
   'npc-mpus': 'npc-mpus.png',
   'npc-mpus_happy': 'npc-mpus-happy.png',
   'npc-laras_blush': 'npc-laras-blush.png',
   'npc-laras_happy': 'npc-laras-happy.png',
   'npc-laras_worried': 'npc-laras-worried.png',
+  'npc-laras_listen': 'npc-laras-listen.png',
   'npc-jago_attack': 'npc-jago-attack.png',
   'npc-preman_1': 'npc-preman-1.png',
   'npc-preman_2': 'npc-preman-2.png',
@@ -138,6 +198,29 @@ const V2_EXTRA_SPRITES: Record<string, string> = {
   'joko-angry': 'joko-angry.png',
   'joko-hurt': 'joko-hurt.png',
   'joko-fallen': 'joko-fallen.png',
+  'joko-petani-talk': 'joko-petani-talk.png',
+  'joko-petani-plant': 'joko-petani-plant.png',
+  'joko-petani-harvest': 'joko-petani-harvest.png',
+  'joko-petani-blush': 'joko-petani-blush.png',
+  'joko-pejabat-phone': 'joko-pejabat-phone-v4.png',
+  'joko-pejabat-document': 'joko-pejabat-document-v4.png',
+  'joko-pejabat-angry': 'joko-pejabat-angry-v4.png',
+  'joko-pejabat-concerned': 'joko-pejabat-concerned-v4.png',
+  'joko-petani-idle': 'joko-petani-idle-v4.png',
+  'joko-petani-shock': 'joko-petani-shock-v4.png',
+  'joko-petani-walk': 'joko-petani-walk-v4.png',
+  'joko-petani-cheer': 'joko-petani-cheer-v4.png',
+  'joko-presiden-diplomacy': 'joko-presiden-diplomacy.png',
+  'npc-mpus_sneak': 'npc-mpus-sneak.png',
+  'npc-mpus_lean': 'npc-mpus-kurus-v4.png',
+  'npc-darmi_kentongan': 'npc-darmi-kentongan.png',
+  'npc-mahasiswa_flag': 'npc-mahasiswa-flag.png',
+  'npc-preman_siluet': 'npc-preman-siluet.png',
+  'npc-jago-walk': 'npc-jago-walk.png',
+  'npc-hendra-walk': 'npc-hendra-walk.png',
+  'npc-sari-walk': 'npc-sari-walk.png',
+  'npc-slamet-walk': 'npc-slamet-walk.png',
+  'npc-raka-walk': 'npc-raka-walk.png',
 };
 
 const STAGE_X = 28;
@@ -182,6 +265,7 @@ export class GameEngine {
   private heroFacingLeft = false;
 
   private parallaxX = 0;
+  private readonly actorEntrances = new Map<ActorSpriteId, number>();
   private targetParallaxX = 0;
   private flashAlpha = 0;
   private shakeTime = 0;
@@ -207,6 +291,7 @@ export class GameEngine {
     canvas: HTMLCanvasElement,
     onStateRenderHook?: () => void,
     cinemaMode: CinemaMode = 'none',
+    manualChoices = false,
   ) {
     this.canvas = canvas;
     const context = canvas.getContext('2d');
@@ -224,7 +309,7 @@ export class GameEngine {
           if (phase === 'title') {
             this.recordAudio('bgm', 'desa_senja');
             this.sound.setTrack('desa_senja');
-          } else if (phase === 'transition' || phase === 'char_intro') {
+          } else if (phase === 'transition' || phase === 'char_intro' || phase === 'item_intro') {
             this.typewriterChars = 0;
             this.lastBlipChar = 0;
             this.sound.playNpcNotice();
@@ -305,10 +390,8 @@ export class GameEngine {
         },
         onChoiceResolved: (_side, choice) => {
           this.setHeroPose(choice.heroPoseAfter, 2.8);
-          const net =
-            (choice.statDelta.uang ?? 0) +
-            (choice.statDelta.rakyat ?? 0) +
-            (choice.statDelta.kuasa ?? 0);
+          const delta = this.story.lastImpact!.delta;
+          const net = delta.uang + delta.rakyat + delta.kuasa - delta.chaos;
           this.sound.playStatDelta(net >= 0);
           this.recordAudio('sfx', net >= 0 ? 'stat_up' : 'stat_down');
           this.onStateRenderHook?.();
@@ -325,11 +408,14 @@ export class GameEngine {
         },
       },
       cinemaMode,
+      manualChoices,
     );
 
     if (cinemaMode !== 'none') {
       this.activeToast = '';
       this.activeToastTimer = 0;
+    } else {
+      this.syncBgmToStory();
     }
 
     this.loadAssets();
@@ -365,6 +451,10 @@ export class GameEngine {
       layerFarSky: '/assets/hd-pixel/layer-far-sky.jpg',
       layerMidVillage: '/assets/hd-pixel/layer-mid-village.png',
       layerForeground: '/assets/hd-pixel/layer-foreground.png',
+      layerFarmForeground: '/assets/hd-pixel/layer-sawah-depan.png',
+      'npc-karto-previous': '/assets/hd-pixel/npc-karto-solo.png',
+      'joko-old-phone': '/assets/hd-pixel/joko-pejabat-phone.png',
+      'joko-old-document': '/assets/hd-pixel/joko-pejabat-document.png',
       cutsceneBetrayal: '/assets/hd-pixel/cutscene-betrayal.jpg',
       bagasIdle: '/assets/hd-pixel/bagas-idle.png',
       bagasWalk: '/assets/hd-pixel/bagas-walk.png',
@@ -380,7 +470,7 @@ export class GameEngine {
 
     const npcIds: NpcId[] = [
       'laras', 'darmo', 'hendra', 'sari', 'retno', 'karto', 'jago',
-      'slamet', 'darmi', 'dika', 'raka', 'netizen', 'trump', 'xi', 'putin',
+      'slamet', 'darmi', 'dika', 'raka', 'ratih', 'netizen', 'trump', 'xi', 'putin',
     ];
     for (const id of npcIds) {
       manifest[`npc-${id}`] = `/assets/hd-pixel/npc-${id}.png`;
@@ -402,14 +492,16 @@ export class GameEngine {
       manifest[key] = `/assets/hd-pixel/${fname}`;
     }
 
-    // Auto-discover optional custom Pixel Tarot Card Backs (#28), Bonus Cover Art, & all 36 Dedicated Ending Arts!
+    // Auto-discover optional custom Pixel Tarot Card Backs (#28), Bonus Cover Art, & active ending illustrations!
     manifest.tarotBackLeft = '/assets/hd-pixel/tarot-back-left.png';
     manifest.tarotBackRight = '/assets/hd-pixel/tarot-back-right.png';
     manifest.coverFamilyEnding = '/assets/hd-pixel/cover-family-ending.jpg';
     manifest.coverTitle = '/assets/hd-pixel/cover-title.jpg';
-    for (let i = 1; i <= 36; i++) {
+    for (const { number: i } of ENDINGS) {
       const num = String(i).padStart(2, '0');
-      manifest[`ending-${num}`] = `/assets/hd-pixel/ending-${num}.jpg`;
+      // Losing the cooperative mandate happens in the village, before the presidency.
+      const art = i === 25 ? '24' : num;
+      manifest[`ending-${num}`] = `/assets/hd-pixel/ending-${art}.jpg`;
     }
 
     for (const [key, src] of Object.entries(manifest)) {
@@ -425,18 +517,34 @@ export class GameEngine {
   }
 
   private getHeroSprite(pose: HeroPose): HTMLImageElement | null {
-    if (pose === 'angry' || pose === 'hurt' || pose === 'fallen') {
+    const state = this.story.state;
+    let career = state.career;
+    if (career === 'pejabat' && !state.flags.bupatiElected) career = 'petani';
+    if (career === 'presiden' && !state.flags.presidentInaugurated && this.stageLocation !== 'ruang_pelantikan') {
+      career = pose === 'diplomacy' ? 'pengusaha' : state.flags.bupatiElected ? 'pejabat' : 'pengusaha';
+    }
+    if (career === 'pejabat' && this.stageLocation === 'ruang_sidang_dpr') career = 'pengusaha';
+    if (career === 'petani' && pose === 'idle' && this.story.currentDialogueBeat?.speakerId === 'joko') {
+      const talk = this.getReadyImage('joko-petani-talk');
+      if (talk) return talk;
+    }
+    const bespoke = this.getReadyImage(`joko-${career}-${pose}`);
+    if (bespoke) return bespoke;
+    if (career === 'pejabat' && (pose === 'phone' || pose === 'document')) {
+      return this.getReadyImage(`joko-old-${pose}`) ?? this.getReadyImage('joko-pejabat-idle');
+    }
+    if (career === 'petani' && (pose === 'hurt' || pose === 'fallen')) {
       const actionImg = this.getReadyImage(`joko-${pose}`);
       if (actionImg) return actionImg;
     }
-    const basePose: 'idle' | 'walk' | 'cheer' | 'shock' =
-      pose === 'angry' || pose === 'hurt' || pose === 'fallen' ? 'shock' : pose;
+    const basePose = pose === 'angry' || pose === 'hurt' || pose === 'fallen'
+      ? 'shock'
+      : pose === 'walk' || pose === 'cheer' || pose === 'shock' ? pose : 'idle';
 
-    const career = this.story.state.career;
     const careerKey =
       career === 'tangan_besi'
         ? 'tangan-besi'
-        : career === 'pengusaha' || career === 'pejabat' || career === 'presiden'
+        : career === 'petani' || career === 'pengusaha' || career === 'pejabat' || career === 'presiden'
           ? career
           : null;
     if (careerKey) {
@@ -455,12 +563,14 @@ export class GameEngine {
   }
 
   private getActorSprite(spriteId: ActorSpriteId): HTMLImageElement | null {
+    if (spriteId === 'karto' || spriteId === 'karto_solo') {
+      return this.getReadyImage('npc-karto_solo') ?? this.getReadyImage('npc-karto-previous');
+    }
     const direct = this.getReadyImage(`npc-${spriteId}`);
     if (direct) return direct;
-    if (spriteId === 'karto_solo' || spriteId === 'mpus' || spriteId === 'mpus_happy') {
-      return this.getReadyImage('npc-karto');
-    }
-    if (spriteId === 'laras_blush' || spriteId === 'laras_happy' || spriteId === 'laras_worried') {
+    if (spriteId === 'mpus_lean') return this.getReadyImage('npc-mpus_sneak');
+    if (spriteId === 'slamet_shock') return this.getReadyImage('npc-slamet');
+    if (spriteId === 'laras_blush' || spriteId === 'laras_happy' || spriteId === 'laras_worried' || spriteId === 'laras_listen') {
       return this.getReadyImage('npc-laras');
     }
     if (spriteId === 'jago_attack' || spriteId === 'preman_1' || spriteId === 'preman_2') {
@@ -517,7 +627,9 @@ export class GameEngine {
   }
 
   private syncBgmToStory(): void {
-    const s = this.story.state;
+    // The first story phase can be emitted during StoryManager construction.
+    const s = this.story?.state;
+    if (!s) return;
     let track: BgmTrack = 'desa_senja';
     if (!s.flags.larasAlive || s.flags.vengeanceMode) {
       track = 'tragedi';
@@ -637,15 +749,15 @@ export class GameEngine {
       const idx = Math.floor(this.typewriterChars);
       if (idx > this.lastBlipChar && idx <= this.story.activeCutscene.dialogue.length && idx % 3 === 0) {
         this.lastBlipChar = idx;
-        this.sound.playVoiceBlip(this.story.currentCard.speakerId);
-        this.recordAudio('blip', this.story.currentCard.speakerId);
+        const speaker = this.story.activeCutscene.speakerId ?? this.story.currentCard.speakerId;
+        this.sound.playVoiceBlip(speaker);
+        this.recordAudio('blip', speaker);
       }
     } else if (
       (this.story.phase === 'scene_intro' || this.story.phase === 'scene_aftermath') &&
       this.story.currentDialogueBeat
     ) {
-      const rate = this.story.cinemaMode === 'golden_short' ? 76 : 46;
-      this.typewriterChars += dt * rate;
+      this.typewriterChars += dt * this.story.dialogueCharsPerSecond;
       const idx = Math.floor(this.typewriterChars);
       const beat = this.story.currentDialogueBeat;
       if (idx > this.lastBlipChar && idx <= beat.line.length && idx % 3 === 0) {
@@ -747,6 +859,8 @@ export class GameEngine {
       this.renderTransitionScreen(ctx, width, height);
     } else if (this.story.phase === 'char_intro' && this.story.activeCharIntro) {
       this.renderCharacterIntroScreen(ctx, width, height);
+    } else if (this.story.phase === 'item_intro' && this.story.activeItemIntro) {
+      this.renderItemIntroScreen(ctx, width, height, this.story.activeItemIntro);
     } else if (this.story.phase === 'cutscene' && this.story.activeCutscene) {
       this.renderCutscene1on1(ctx, width, height);
     } else if (this.story.phase === 'ending' && this.story.activeEnding) {
@@ -821,11 +935,13 @@ export class GameEngine {
 
   private buildSceneCast(): SceneActor[] {
     const card = this.story.currentCard;
-    if (card.sceneCast && card.sceneCast.length > 0) {
+    const beat = this.story.currentDialogueBeat;
+    if (beat?.stage?.cast) return beat.stage.cast;
+    if (beat?.isWhisper) return [];
+    if (card.sceneCast) {
       return card.sceneCast;
     }
 
-    const beat = this.story.currentDialogueBeat;
     const activeSpeaker =
       beat?.speakerId && beat.speakerId !== 'joko' && beat.speakerId !== 'narrator'
         ? beat.speakerId
@@ -833,8 +949,9 @@ export class GameEngine {
           ? card.speakerId
           : null;
 
-    const loc = this.story.state.location;
+    const loc = this.stageLocation;
     const actors: SceneActor[] = [];
+    if (loc === 'kantor_panggilan') return actors;
 
     if (card.id === 'act6_s33_kudeta_tengah_malam') {
       actors.push(
@@ -846,22 +963,25 @@ export class GameEngine {
       return actors;
     }
 
-    if (loc === 'pasar_solo') {
+    if (loc === 'pasar_solo' || loc === 'gudang_gabah') {
       actors.push(
-        { spriteId: 'warga_1', x: 145, depth: 'back', facing: 'right', bobOffset: 0.4 },
-        { spriteId: 'warga_2', x: 560, depth: 'back', facing: 'left', bobOffset: 1.8 },
+        ...(loc === 'pasar_solo' ? [
+          { spriteId: 'warga_1', x: 145, depth: 'back', facing: 'right', bobOffset: 0.4 },
+          { spriteId: 'warga_2', x: 560, depth: 'back', facing: 'left', bobOffset: 1.8 },
+        ] as SceneActor[] : []),
       );
       if (card.id.includes('preman') || card.id.includes('konfrontasi') || activeSpeaker === 'jago' || activeSpeaker === 'hendra') {
         actors.push(
           { spriteId: 'preman_1', x: 895, depth: 'mid', facing: 'left', bobOffset: 0.9 },
           { spriteId: 'preman_2', x: 810, depth: 'back', facing: 'left', bobOffset: 2.3 },
           {
-            spriteId: beat?.npcExpression ?? (activeSpeaker === 'jago' ? 'jago_attack' : activeSpeaker ?? 'jago'),
+            spriteId: beat?.npcExpression ?? activeSpeaker ?? 'jago',
             npcId: activeSpeaker ?? 'jago',
             x: 715,
             depth: 'front',
             facing: 'left',
             bobOffset: 0.2,
+            enterFrom: 'right',
           },
         );
       } else if (activeSpeaker) {
@@ -886,6 +1006,7 @@ export class GameEngine {
       actors.push(
         { spriteId: 'mahasiswa_1', x: 895, depth: 'back', facing: 'left', bobOffset: 0.2 },
         { spriteId: 'mahasiswa_2', x: 825, depth: 'mid', facing: 'left', bobOffset: 1.5 },
+        { spriteId: 'mahasiswa_flag', x: 907, depth: 'mid', facing: 'left', scale: 1.29 },
         { spriteId: 'raka', npcId: 'raka', x: 705, depth: 'front', facing: 'left', bobOffset: 0.8 },
       );
       return actors;
@@ -901,9 +1022,8 @@ export class GameEngine {
       return actors;
     }
 
-    if (loc === 'ruang_ktt_global' || activeSpeaker === 'trump' || activeSpeaker === 'xi' || activeSpeaker === 'putin') {
+    if (loc === 'ruang_ktt_global') {
       actors.push(
-        { spriteId: 'xi', npcId: 'xi', x: 895, depth: 'mid', facing: 'left', bobOffset: 0.6 },
         { spriteId: 'putin', npcId: 'putin', x: 805, depth: 'mid', facing: 'left', bobOffset: 1.8 },
         { spriteId: 'trump', npcId: 'trump', x: 695, depth: 'front', facing: 'left', bobOffset: 0.2 },
       );
@@ -918,46 +1038,60 @@ export class GameEngine {
       return actors;
     }
 
-    if (loc === 'solo_sawah') {
+    if (loc === 'sawah_senja' || loc === 'solo_sawah') {
       if (activeSpeaker === 'karto' || card.id === 'act1_s1_warisan_bapak') {
         actors.push(
           { spriteId: 'karto_solo', npcId: 'karto', x: 735, depth: 'front', facing: 'left', bobOffset: 0.4 },
-          { spriteId: 'mpus', npcId: 'mpus', x: 595, depth: 'front', facing: 'left', scale: 0.58, bobOffset: 2.1 },
         );
+        if (this.story.state.flags.adoptedCat && this.story.state.section > 1) {
+          actors.push({ spriteId: 'mpus_lean', npcId: 'mpus', x: 585, depth: 'front', facing: 'left', scale: 0.33 });
+        }
         return actors;
       }
       if (activeSpeaker === 'laras') {
-        const expr: ActorSpriteId =
-          beat?.npcExpression ?? (card.id.includes('senja') ? 'laras_blush' : 'laras');
+        let defaultExpression: ActorSpriteId = 'laras';
+        if (card.id.includes('senja')) {
+          defaultExpression = beat?.speakerId === 'joko' ? 'laras_listen' : 'laras_blush';
+        }
+        const expr = beat?.npcExpression ?? defaultExpression;
         actors.push({ spriteId: expr, npcId: 'laras', x: 730, depth: 'front', facing: 'left', bobOffset: 0.6 });
         if (this.story.state.flags.adoptedCat) {
-          actors.push({ spriteId: 'mpus', npcId: 'mpus', x: 565, depth: 'front', facing: 'left', scale: 0.55, bobOffset: 1.9 });
+          actors.push({ spriteId: 'mpus_sneak', npcId: 'mpus', x: 565, depth: 'front', facing: 'left', scale: 0.31, bobOffset: 1.9 });
         }
         return actors;
       }
     }
 
-    if (activeSpeaker) {
+    if (activeSpeaker && activeSpeaker !== 'netizen' && (activeSpeaker !== 'laras' || this.story.state.flags.larasAlive)) {
       let expr: ActorSpriteId = beat?.npcExpression ?? activeSpeaker;
       if (activeSpeaker === 'laras' && !beat?.npcExpression) {
         if (card.id.includes('nikah')) expr = 'laras_happy';
         else if (card.id.includes('teror')) expr = 'laras_worried';
         else if (card.id.includes('senja')) expr = 'laras_blush';
       }
-      actors.push({ spriteId: expr, npcId: activeSpeaker, x: 745, depth: 'front', facing: 'left', bobOffset: 0.7 });
+      actors.push({ spriteId: expr, npcId: activeSpeaker, x: 745, depth: 'front', facing: 'left', bobOffset: 0.7, enterFrom: 'right' });
     }
-    if (loc === 'kampung_tetangga' && activeSpeaker !== 'darmi') {
+    if (loc === 'kampung_tetangga' && activeSpeaker !== 'darmi' && activeSpeaker !== 'laras') {
       actors.push({ spriteId: 'warga_1', x: 885, depth: 'back', facing: 'left', bobOffset: 1.9 });
     }
     return actors;
+  }
+
+  private get stageLocation(): LocationId {
+    const beat = this.story.currentDialogueBeat;
+    return beat?.stage?.location ?? (beat?.speakerId === 'netizen' ? 'dunia_maya' : this.story.state.location);
   }
 
   private renderGameplay25D(ctx: CanvasRenderingContext2D, width: number, height: number): void {
     const farSky = this.images.layerFarSky;
     const midVillage = this.images.layerMidVillage;
     const fgOverlay = this.images.layerForeground;
-    const px = this.parallaxX;
-    const loc = this.story.state.location;
+    const loc = this.stageLocation;
+    const field = loc === 'sawah_garap' || loc === 'sawah_senja';
+    const remote = loc === 'dunia_maya';
+    const stage = this.story.currentDialogueBeat?.stage;
+    const illustration = stage?.illustration ? this.getReadyImage(`cs-${stage.illustration}`) : null;
+    const px = this.parallaxX + (field ? Math.sin(this.elapsed * 0.35) * 0.19 : 0);
 
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
     bgGrad.addColorStop(0, '#0f0a1c');
@@ -991,7 +1125,9 @@ export class GameEngine {
       const drawH = customLocBg.naturalHeight * coverScale;
       const maxPan = Math.max(24, (drawW - STAGE_W) * 0.44);
       const drawX = STAGE_X + (STAGE_W - drawW) * 0.5 - px * Math.min(72, maxPan);
-      const drawY = STAGE_Y + STAGE_H - drawH + Math.min(48, (drawH - STAGE_H) * 0.32);
+      const drawY = loc === 'ruang_ktt_global'
+        ? STAGE_Y
+        : STAGE_Y + STAGE_H - drawH + Math.min(48, (drawH - STAGE_H) * 0.32);
       ctx.drawImage(customLocBg, drawX, drawY, drawW, drawH);
     } else {
       if (farSky?.complete && farSky.naturalWidth > 0) {
@@ -1026,18 +1162,36 @@ export class GameEngine {
     ctx.fillRect(STAGE_X, STAGE_Y + STAGE_H - 130, STAGE_W, 130);
 
     const beatSpeaker = this.story.currentDialogueBeat?.speakerId;
-    const cast = this.buildSceneCast();
+    const cast = remote || illustration ? [] : this.buildSceneCast().filter(actor => {
+      const id = actor.npcId ?? actor.spriteId;
+      if (!(id in this.story.state.npcs)) return true;
+      if (id === 'laras' && !this.story.state.flags.larasAlive) return false;
+      if (id === 'raka' && this.story.state.section === 15) return true;
+      return this.story.hasIntroducedNpc(id as NpcId);
+    });
+    const castKeys = new Set(cast.map(actor => actor.npcId ?? actor.spriteId));
+    for (const key of this.actorEntrances.keys()) {
+      if (!castKeys.has(key)) this.actorEntrances.delete(key);
+    }
     const depthOrder: Record<'back' | 'mid' | 'front', number> = { back: 0, mid: 1, front: 2 };
     const sortedCast = [...cast].sort((a, b) => depthOrder[a.depth] - depthOrder[b.depth]);
 
     for (const actor of sortedCast.filter((a) => a.depth !== 'front')) {
       this.drawStageActor(ctx, actor, px, beatSpeaker);
     }
+    if (loc === 'pasar_solo' && !illustration) {
+      const sacks = this.getActorSprite('karung_beras');
+      if (sacks) ctx.drawImage(sacks, 138 - px * 50, 770, 134, 134 * sacks.naturalHeight / sacks.naturalWidth);
+    }
+    if (loc === 'sekolah_desa' && this.story.currentCard.id === 'act2_s10_dika_sekolah') {
+      this.drawOldBicycle(ctx, 532 - px * 50, 915);
+    }
 
-    const sprite = this.getHeroSprite(this.heroPose);
+    const sprite = remote || illustration || stage?.showHero === false ? null : this.getHeroSprite(this.heroPose);
     const heroDrawX = Math.max(STAGE_X + 120, Math.min(STAGE_X + STAGE_W - 140, this.heroX - 45 - px * 65));
     const heroFootY = GROUND_Y.front;
     const isJokoSpeaking = beatSpeaker === 'joko';
+    const isFallen = this.heroPose === 'fallen' && sprite === this.images['joko-fallen'];
     const bob =
       this.heroPose === 'cheer'
         ? Math.abs(Math.sin(this.elapsed * 11)) * 22
@@ -1046,32 +1200,67 @@ export class GameEngine {
           : this.heroPose === 'shock' || this.heroPose === 'hurt'
             ? Math.abs(Math.sin(this.elapsed * 20)) * 8
             : isJokoSpeaking
-              ? Math.abs(Math.sin(this.elapsed * 7.5)) * 7
+              ? Math.abs(Math.sin(this.elapsed * 10)) * 13
               : Math.sin(this.elapsed * 3.5) * 3;
 
-    ctx.fillStyle = 'rgba(14, 8, 24, 0.52)';
-    ctx.beginPath();
-    ctx.ellipse(heroDrawX, heroFootY - 4, 68, 16, 0, 0, Math.PI * 2);
-    ctx.fill();
-
     if (sprite) {
-      const targetH = this.heroPose === 'fallen' ? 215 : 275;
-      const targetW = (sprite.naturalWidth / sprite.naturalHeight) * targetH;
+      ctx.fillStyle = 'rgba(14, 8, 24, 0.52)';
+      ctx.beginPath();
+      ctx.ellipse(heroDrawX, heroFootY - 4, 68, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const aspect = sprite.naturalWidth / sprite.naturalHeight;
+      const workingLow = this.heroPose === 'plant' || this.heroPose === 'harvest';
+      const targetH = isFallen || workingLow ? Math.min(205, 245 / aspect) : 275;
+      const targetW = aspect * targetH;
       const stretchX = 1 + Math.sin(this.elapsed * 6) * 0.012;
       const stretchY = 1 / stretchX;
 
       ctx.save();
-      ctx.translate(heroDrawX, heroFootY - bob);
+      if (sprite.src.includes('/bagas-')) ctx.filter = 'saturate(1.22) contrast(1.07)';
+      ctx.translate(heroDrawX, heroFootY - (isFallen ? 0 : bob));
       ctx.scale((this.heroFacingLeft ? -1 : 1) * stretchX, stretchY);
       ctx.drawImage(sprite, -targetW / 2, -targetH, targetW, targetH);
       ctx.restore();
+      if (isJokoSpeaking) this.drawSpeakerIndicator(ctx, heroDrawX, heroFootY - targetH - bob - 25, '#93d1ff');
     }
 
     for (const actor of sortedCast.filter((a) => a.depth === 'front')) {
       this.drawStageActor(ctx, actor, px, beatSpeaker);
     }
 
-    this.renderTimeOfDayTint(ctx, STAGE_W, STAGE_H, this.story.state.timeOfDay, STAGE_X, STAGE_Y);
+    if (this.story.state.section === 1 && cast.some(actor => actor.spriteId === 'karto_solo')) {
+      this.drawStrawPile(ctx, 955 - px * 63, GROUND_Y.front);
+    }
+
+    this.renderTimeOfDayTint(ctx, STAGE_W, STAGE_H, stage?.timeOfDay ?? this.story.state.timeOfDay, STAGE_X, STAGE_Y);
+
+    if (field) {
+      const near = this.getReadyImage('layerFarmForeground');
+      if (near) {
+        const w = STAGE_W * 1.15;
+        const h = w * near.naturalHeight / near.naturalWidth;
+        ctx.drawImage(near, STAGE_X + (STAGE_W - w) / 2 - px * 84, STAGE_Y + STAGE_H - h, w, h);
+      }
+    }
+
+    if (illustration) {
+      const ih = STAGE_H;
+      const iw = ih * illustration.naturalWidth / illustration.naturalHeight;
+      ctx.fillStyle = '#110c19';
+      ctx.fillRect(STAGE_X, STAGE_Y, STAGE_W, STAGE_H);
+      ctx.drawImage(illustration, STAGE_X + (STAGE_W - iw) / 2, STAGE_Y, iw, ih);
+    } else if (remote) {
+      ctx.fillStyle = '#100b1b';
+      ctx.fillRect(STAGE_X, STAGE_Y, STAGE_W, STAGE_H);
+      this.drawPixelCard(ctx, 396, 354, 288, 498, '#151e34', '#665289');
+      for (const [x, y, w] of [[427, 444, 167], [487, 530, 151], [427, 616, 195], [505, 702, 134]]) {
+        ctx.fillStyle = x > 450 ? '#3c315c' : '#244466';
+        ctx.fillRect(x, y, w, 43);
+        ctx.fillStyle = '#aebbd7';
+        ctx.fillRect(x + 12, y + 14, w - 41, 5);
+        ctx.fillRect(x + 12, y + 25, w - 68, 5);
+      }
+    }
 
     const isRural = loc === 'solo_sawah' || loc === 'kampung_tetangga';
     if (isRural && fgOverlay?.complete && fgOverlay.naturalWidth > 0) {
@@ -1111,16 +1300,22 @@ export class GameEngine {
     px: number,
     beatSpeaker?: string,
   ): void {
-    const img = this.getActorSprite(actor.spriteId);
+    const key = actor.npcId ?? actor.spriteId;
+    if (!this.actorEntrances.has(key)) this.actorEntrances.set(key, this.elapsed);
+    const progress = actor.enterFrom ? Math.min(1, (this.elapsed - (this.actorEntrances.get(key) ?? this.elapsed)) / 1.4) : 1;
+    const walking = progress < 1;
+    const img = (walking ? this.getReadyImage(`npc-${key}-walk`) : null) ?? this.getActorSprite(actor.spriteId);
     if (!img) return;
     const parallaxFactor = actor.depth === 'back' ? 35 : actor.depth === 'mid' ? 50 : 65;
-    const drawX = actor.x - px * parallaxFactor;
+    const entryX = actor.enterFrom === 'left' ? STAGE_X - 100 : STAGE_X + STAGE_W + 100;
+    const arrival = 1 - (1 - progress) ** 2;
+    const drawX = entryX + (actor.x - entryX) * arrival - px * parallaxFactor;
     const footY = GROUND_Y[actor.depth];
     const scale = DEPTH_SCALE[actor.depth] * (actor.scale ?? 1);
     const isSpeaking = Boolean(actor.npcId && beatSpeaker && actor.npcId === beatSpeaker);
-    const bob = isSpeaking
-      ? Math.abs(Math.sin(this.elapsed * 8 + (actor.bobOffset ?? 0))) * 10
-      : Math.sin(this.elapsed * 3.8 + (actor.bobOffset ?? 0)) * 3.5;
+    const bob = walking ? Math.abs(Math.sin(progress * Math.PI * 5)) * 8 : isSpeaking
+      ? Math.abs(Math.sin(this.elapsed * 10 + (actor.bobOffset ?? 0))) * 12
+      : Math.sin(this.elapsed * 3.8 + (actor.bobOffset ?? 0)) * 2;
 
     ctx.fillStyle = actor.depth === 'back' ? 'rgba(14, 8, 24, 0.34)' : 'rgba(14, 8, 24, 0.48)';
     ctx.beginPath();
@@ -1135,6 +1330,74 @@ export class GameEngine {
     const flipX = actor.facing === 'right' ? 1 : -1;
     ctx.scale(flipX, 1);
     ctx.drawImage(img, -nw / 2, -nh, nw, nh);
+    ctx.restore();
+    if (isSpeaking) this.drawSpeakerIndicator(ctx, drawX, footY - nh - bob - 25, '#ffd586');
+  }
+
+  private drawSpeakerIndicator(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+    ctx.fillStyle = '#171221';
+    ctx.fillRect(x - 27, y - 18, 54, 28);
+    ctx.fillRect(x - 5, y + 10, 10, 5);
+    ctx.fillStyle = color;
+    for (let i = 0; i < 3; i++) {
+      const height = 6 + Math.round(Math.abs(Math.sin(this.elapsed * 9 + i * 1.4)) * 10);
+      ctx.fillRect(x - 15 + i * 12, y + 3 - height, 6, height);
+    }
+  }
+
+  private drawStrawPile(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const courses = [
+      { left: -73, top: -15, width: 146, height: 15, color: '#694322' },
+      { left: -66, top: -30, width: 130, height: 16, color: '#94632f' },
+      { left: -54, top: -44, width: 106, height: 15, color: '#ad7d3e' },
+      { left: -38, top: -57, width: 74, height: 15, color: '#c49a55' },
+      { left: -18, top: -63, width: 38, height: 8, color: '#d5aa64' },
+    ];
+    for (const { left, top, width, height, color } of courses) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x + left, y + top, width, height);
+      for (let offset = 4; offset < width - 10; offset += 13) {
+        ctx.fillStyle = offset % 2 === 0 ? '#e3bc76' : '#704923';
+        ctx.fillRect(x + left + offset, y + top + (offset % 7) + 2, 10, 2);
+      }
+    }
+  }
+
+  private drawOldBicycle(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.fillStyle = '#1b14294d';
+    ctx.fillRect(-5, -3, 124, 6);
+    for (const axle of [18, 94]) {
+      ctx.strokeStyle = '#211b27';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(axle - 20, -25);
+      for (const [dx, dy] of [[-14, -39], [0, -45], [14, -39], [20, -25], [14, -11], [0, -5], [-14, -11], [-20, -25]]) {
+        ctx.lineTo(axle + dx, dy);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#baa68a';
+      ctx.fillRect(axle - 16, -26, 32, 2);
+      ctx.fillRect(axle - 1, -42, 2, 32);
+    }
+    ctx.strokeStyle = '#8f423d';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(18, -25);
+    ctx.lineTo(38, -58);
+    ctx.lineTo(74, -55);
+    ctx.lineTo(94, -25);
+    ctx.moveTo(18, -25);
+    ctx.lineTo(48, -26);
+    ctx.lineTo(38, -58);
+    ctx.moveTo(48, -26);
+    ctx.lineTo(74, -55);
+    ctx.stroke();
+    ctx.fillStyle = '#35273a';
+    ctx.fillRect(28, -64, 24, 6);
+    ctx.fillRect(70, -66, 20, 5);
+    ctx.fillRect(44, -28, 11, 5);
     ctx.restore();
   }
 
@@ -1156,24 +1419,23 @@ export class GameEngine {
     ctx.fillStyle = '#fff7ed';
     ctx.font = '800 22px ui-monospace, monospace';
     ctx.textAlign = 'left';
-    const prefix = beat.isWhisper ? '👁️ DI BALIK LAYAR • ' : '';
-    ctx.fillText(`${prefix}${beat.speakerName.toUpperCase()} (${beat.speakerRole})`, pad + 38, boxY + 2, tabW - 36);
+    ctx.fillText(LOCATION_LABELS[this.stageLocation], pad + 38, boxY + 2, tabW - 36);
 
-    const phaseTag =
-      this.story.phase === 'scene_intro'
-        ? `CERITA ${this.story.dialogueIndex + 1}/${this.story.activeDialogueQueue.length}`
-        : `REAKSI ${this.story.dialogueIndex + 1}/${this.story.activeDialogueQueue.length}`;
-    this.drawPixelCard(ctx, width - pad - 236, boxY - 30, 216, 50, '#1b1429', borderCol);
-    ctx.fillStyle = '#ffd166';
-    ctx.font = '800 20px ui-monospace, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(phaseTag, width - pad - 128, boxY + 2);
-
-    const shown = beat.line.slice(0, Math.floor(this.typewriterChars));
     ctx.fillStyle = beat.isWhisper ? '#f3e8ff' : '#fff7ed';
     ctx.font = beat.isWhisper ? 'italic 600 31px system-ui, sans-serif' : '600 32px system-ui, sans-serif';
     ctx.textAlign = 'left';
-    this.drawWrappedText(ctx, shown, pad + 32, boxY + 72, width - pad * 2 - 64, 46);
+    const speaker = beat.speakerId === 'narrator' && !beat.hideIdentity ? '' : beat.speakerName;
+    if (speaker) {
+      ctx.font = '800 25px system-ui, sans-serif';
+      ctx.fillStyle = beat.speakerId === 'joko' ? '#93d1ff' : '#ffd586';
+      ctx.fillText(speaker, pad + 32, boxY + 62, width - pad * 2 - 64);
+    }
+    ctx.font = beat.isWhisper ? 'italic 600 31px system-ui, sans-serif' : '600 32px system-ui, sans-serif';
+    ctx.fillStyle = beat.isWhisper ? '#f3e8ff' : '#fff7ed';
+    this.drawWrappedText(
+      ctx, beat.line, pad + 32, boxY + (speaker ? 110 : 72), width - pad * 2 - 64, 46,
+      false, Math.floor(this.typewriterChars),
+    );
 
     const blink = Math.floor(this.elapsed * 3) % 2 === 0;
     ctx.fillStyle = blink ? '#ffd166' : 'rgba(255, 209, 102, 0.45)';
@@ -1183,7 +1445,7 @@ export class GameEngine {
       this.story.cinemaMode === 'none' &&
       this.story.phase === 'scene_intro' &&
       this.story.dialogueIndex === this.story.activeDialogueQueue.length - 1
-        ? 'SIAPKAN VOTE "1" ATAU "2" ▶'
+        ? (this.story.manualChoices ? 'BERSIAP PILIH KARTU ▶' : 'SIAPKAN VOTE "1" ATAU "2" ▶')
         : 'LANJUT ▶';
     ctx.fillText(footerHint, width - pad - 28, boxY + boxH - 26);
   }
@@ -1197,14 +1459,14 @@ export class GameEngine {
     ctx.font = '800 21px ui-monospace, monospace';
     ctx.textAlign = 'left';
     ctx.fillText(
-      `BAB ${s.act}/6 • SEC ${s.section}/${s.maxSections} • JOKO (${CAREER_LABELS[s.career] ?? s.career})`,
+      `JOKO • ${s.career === 'pejabat' && !s.flags.bupatiElected ? 'CALON BUPATI SOLO' : s.career === 'presiden' && !s.flags.presidentInaugurated ? 'CALON PRESIDEN RI' : CAREER_LABELS[s.career]}`,
       pad + 24,
       150,
     );
     ctx.fillStyle = '#a7f3d0';
     ctx.textAlign = 'right';
     ctx.fillText(
-      `${LOCATION_LABELS[s.location]} • END ${s.unlockedEndings.length}/${this.story.getTotalEndingCount()}`,
+      `${LOCATION_LABELS[this.stageLocation]} • END ${this.story.getActiveUnlockCount()}/${this.story.getTotalEndingCount()}`,
       width - pad - 24,
       150,
     );
@@ -1266,7 +1528,7 @@ export class GameEngine {
     const slotW = 114;
     let ix = pad + 20;
     for (const id of allItems) {
-      const owned = s.inventory.includes(id);
+      const owned = this.story.hasVisibleItem(id);
       const meta = KEY_OBJECTS[id];
       ctx.fillStyle = owned ? '#37244e' : 'rgba(24, 18, 36, 0.72)';
       ctx.fillRect(ix, 1404, slotW, 34);
@@ -1298,12 +1560,11 @@ export class GameEngine {
     ctx.fillStyle = '#ffd166';
     ctx.font = '800 20px ui-monospace, monospace';
     ctx.textAlign = 'left';
-    const isCinemaEmptyDonors = this.story.cinemaMode !== 'none' && this.story.topDonors.length === 0;
-    ctx.fillText(isCinemaEmptyDonors ? '👥 HUBUNGAN TOKOH' : '🏆 TOP 5 DONATUR LIVE', leftX + 20, 1506);
+    const showRelationships = this.story.topDonors.length === 0;
+    ctx.fillText(showRelationships ? '👥 HUBUNGAN TOKOH' : '🏆 TOP 5 DONATUR LIVE', leftX + 20, 1506);
 
-    if (isCinemaEmptyDonors) {
-      const keyNpcs: NpcId[] = ['laras', 'dika', 'raka', 'sari', 'hendra'];
-      keyNpcs.forEach((nid, idx) => {
+    if (showRelationships) {
+      this.story.getRecentIntroductions().forEach((nid, idx) => {
         const npc = s.npcs[nid];
         const ry = 1546 + idx * 42;
         ctx.fillStyle = '#e2e8f0';
@@ -1315,17 +1576,6 @@ export class GameEngine {
         ctx.textAlign = 'right';
         ctx.fillText(`${npc.status.toUpperCase()} (${npc.trust >= 0 ? '+' : ''}${npc.trust})`, leftX + halfW - 22, ry);
       });
-    } else if (this.story.topDonors.length === 0) {
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '600 19px system-ui, sans-serif';
-      this.drawWrappedText(
-        ctx,
-        'Belum ada gift di sesi ini. Kirim Rose, Donut, atau Galaxy untuk masuk Top 5 & bantu tentukan takdir Joko!',
-        leftX + 22,
-        1554,
-        halfW - 44,
-        30,
-      );
     } else {
       this.story.topDonors.forEach((d, idx) => {
         const ry = 1546 + idx * 42;
@@ -1344,9 +1594,13 @@ export class GameEngine {
     ctx.fillStyle = '#7dd3fc';
     ctx.font = '800 20px ui-monospace, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText('🎁 RULE VOTE TIKTOK LIVE', rightX + 20, 1506);
+    ctx.fillText(this.story.manualChoices ? 'UJI RUTE DI WEB' : '🎁 RULE VOTE TIKTOK LIVE', rightX + 20, 1506);
 
-    const rules = [
+    const rules = this.story.manualChoices ? [
+      { left: 'Klik atau ketuk kartu', right: 'Pilih 1 / 2' },
+      { left: 'Tab, lalu Enter', right: 'Keyboard' },
+      { left: 'Pilihan menunggu pemain', right: 'Tanpa timer' },
+    ] : [
       { left: '💬 Chat "1" / "2"', right: '+1 Poin' },
       { left: '🌹 Rose (1 Koin)', right: '+1 Poin' },
       { left: '🍩 Donut (30 Koin)', right: '+30 Poin' },
@@ -1368,7 +1622,7 @@ export class GameEngine {
     const tickerText =
       this.activeToastTimer > 0 && this.activeToast
         ? this.activeToast
-        : '★ JOKO: SANG PETANI SOLO • 36 ENDING BERBEDA • KISAH DITENTUKAN PENONTON! ★';
+        : '★ JOKO: SANG PETANI SOLO • BERAGAM AKHIR CERITA • KISAH DITENTUKAN PENONTON! ★';
     this.drawPixelCard(ctx, pad, 1778, width - pad * 2, 64, 'rgba(20, 15, 32, 0.86)', '#c084fc', '#3b0764', '#e9d5ff');
     ctx.fillStyle = '#f3e8ff';
     ctx.font = '700 20px system-ui, sans-serif';
@@ -1377,6 +1631,7 @@ export class GameEngine {
   }
 
   private renderDialogueAndChoiceCards(ctx: CanvasRenderingContext2D, width: number): void {
+    if (this.story.phase === 'outcome') return this.renderImpactCard(ctx, width);
     const pad = 44;
     const card = this.story.currentCard;
     const vote = this.story.vote;
@@ -1385,7 +1640,7 @@ export class GameEngine {
     const rightPct = totalPts > 0 ? 100 - leftPct : 50;
 
     // Dramatic dark veil so the 2 Giant Pixel Tarot Cards pop over the 2.5D scene!
-    ctx.fillStyle = this.story.phase === 'outcome' ? 'rgba(14, 9, 24, 0.72)' : 'rgba(14, 9, 24, 0.56)';
+    ctx.fillStyle = 'rgba(14, 9, 24, 0.56)';
     ctx.fillRect(0, 385, width, 1535);
 
     // 1. Compact Dilemma Header Banner right above the 2 Tarot Cards (y=462..648)
@@ -1394,7 +1649,8 @@ export class GameEngine {
     ctx.fillStyle = '#fff7ed';
     ctx.font = '800 21px ui-monospace, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(`${card.speakerName.toUpperCase()} • ${card.speakerRole}`, pad + 40, 464, 470);
+    const cardSpeaker = card.speakerId === 'raka' && !this.story.hasIntroducedNpc('raka') ? 'PERWAKILAN MAHASISWA' : card.speakerName.toUpperCase();
+    ctx.fillText(cardSpeaker, pad + 40, 464, 470);
 
     if (card.isPlotTwist || card.isChaotic) {
       const badgeLabel = card.isPlotTwist ? 'PLOT TWIST!' : 'CHAOTIC!';
@@ -1417,15 +1673,24 @@ export class GameEngine {
     ctx.font = '800 20px ui-monospace, monospace';
     ctx.fillText(
       this.story.phase === 'voting'
-        ? `WAKTU VOTE: ${String(secLeft).padStart(2, '0')}s  •  PILIH KARTU TAKDIR!`
+        ? (this.story.manualChoices ? 'KLIK ATAU KETUK KARTU PILIHAN' : `WAKTU VOTE: ${String(secLeft).padStart(2, '0')}s  •  PILIH KARTU TAKDIR!`)
         : `MEMBUKA KARTU TAKDIR ${this.story.lastWinningSide === 'left' ? 'I' : 'II'}...`,
       pad + 26,
       628,
     );
 
     // 2. TWO GIANT CLOSED PIXEL TAROT CARDS (Floating + 3D Flip Reveal on Outcome!)
-    if (this.story.phase === 'outcome') {
-      this.renderFlippedWinningTarot(ctx, width);
+    if (this.story.manualChoices) {
+      for (const { side, x, y, w, h } of WEB_CHOICE_LAYOUT) {
+        const isLeft = side === 'left';
+        this.renderClosedTarotCard(ctx, {
+          cx: x + w / 2, cy: y + h / 2, w, h, tiltRad: 0,
+          theme: isLeft ? 'crimson' : 'indigo',
+          headerLabel: isLeft ? 'PILIHAN 1' : 'PILIHAN 2',
+          choice: isLeft ? card.leftChoice : card.rightChoice,
+          points: 0, pct: 50, winning: false, customBack: this.getReadyImage(isLeft ? 'tarotBackLeft' : 'tarotBackRight'),
+        });
+      }
     } else {
       const cardW = 458;
       const cardH = 740;
@@ -1464,6 +1729,8 @@ export class GameEngine {
         customBack: this.getReadyImage('tarotBackRight'),
       });
     }
+
+    if (this.story.manualChoices) return;
 
     // 3. Bottom Hint + NPC Consequence Toast (safely above TikTok chat!)
     const toastMsg =
@@ -1601,12 +1868,13 @@ export class GameEngine {
     ctx.fillText(headerLabel, 0, y + 72);
 
     // Bottom Choice Ribbon on Card
-    const ry = y + h - 234;
+    const ribbonHeight = this.story.manualChoices ? 144 : 206;
+    const ry = y + h - ribbonHeight - 28;
     ctx.fillStyle = 'rgba(18, 12, 28, 0.92)';
-    ctx.fillRect(x + 24, ry, w - 48, 206);
+    ctx.fillRect(x + 24, ry, w - 48, ribbonHeight);
     ctx.strokeStyle = accent;
     ctx.lineWidth = 3;
-    ctx.strokeRect(x + 24, ry, w - 48, 206);
+    ctx.strokeRect(x + 24, ry, w - 48, ribbonHeight);
 
     ctx.fillStyle = accent;
     ctx.font = '800 25px system-ui, sans-serif';
@@ -1616,6 +1884,11 @@ export class GameEngine {
     ctx.fillStyle = '#f8fafc';
     ctx.font = '600 20px system-ui, sans-serif';
     this.drawWrappedText(ctx, choice.label, 0, ry + 72, w - 76, 26, true);
+
+    if (this.story.manualChoices) {
+      ctx.restore();
+      return;
+    }
 
     // Live Point Bar & Giant Counter
     ctx.fillStyle = '#0f0a1a';
@@ -1634,66 +1907,55 @@ export class GameEngine {
     ctx.restore();
   }
 
-  private renderFlippedWinningTarot(ctx: CanvasRenderingContext2D, width: number): void {
-    // Smooth 3D flip animation over first 0.55s of outcome phase!
-    const elapsedOutcome = Math.max(0, 2.6 - this.story.phaseTimerSec);
-    const flipT = Math.min(1, elapsedOutcome / 0.55);
-    const scaleX = Math.max(0.06, Math.abs(Math.cos((1 - flipT) * Math.PI)));
-    const isFrontRevealed = flipT >= 0.5;
-
-    const winner = this.story.lastWinningSide;
-    const choice = winner === 'left' ? this.story.currentCard.leftChoice : this.story.currentCard.rightChoice;
-    const cardW = 580;
-    const cardH = 740;
-
+  private renderImpactCard(ctx: CanvasRenderingContext2D, width: number): void {
+    const { lastImpact: impact, lastWinningSide, currentCard, lastOutcomeText } = this.story;
+    if (!impact) return;
+    const left = lastWinningSide === 'left';
+    const choice = left ? currentCard.leftChoice : currentCard.rightChoice;
+    const center = width / 2;
     ctx.save();
-    ctx.translate(width / 2, 1060);
-    ctx.scale(scaleX, 1);
-
-    if (!isFrontRevealed) {
-      this.drawPixelCard(ctx, -cardW / 2, -cardH / 2, cardW, cardH, '#4a1936', '#ffd166', '#2d132c', '#ffd166');
-    } else {
-      // REVEALED FRONT OF THE WINNING TAROT CARD!
-      ctx.shadowColor = '#ffd166';
-      ctx.shadowBlur = 36;
-      this.drawPixelCard(ctx, -cardW / 2, -cardH / 2, cardW, cardH, '#1e1633', '#ffd166', '#7c2d48', '#ffd166');
-      ctx.shadowBlur = 0;
-
-      ctx.fillStyle = '#ffd166';
-      ctx.font = '800 26px ui-monospace, monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(`★ TAKDIR TERBUKA — PILIHAN ${winner === 'left' ? '1' : '2'} ★`, 0, -cardH / 2 + 64);
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 36px system-ui, sans-serif';
-      ctx.fillText(choice.shortTag, 0, -cardH / 2 + 128, cardW - 80);
-
-      ctx.fillStyle = '#fff7ed';
-      ctx.font = '600 28px system-ui, sans-serif';
-      this.drawWrappedText(ctx, this.story.lastOutcomeText, 0, -cardH / 2 + 200, cardW - 96, 40, true);
-
-      // Revealed Stat Changes!
-      const deltas: string[] = [];
-      if (choice.statDelta.uang) deltas.push(`UANG ${choice.statDelta.uang > 0 ? '+' : ''}${choice.statDelta.uang}`);
-      if (choice.statDelta.rakyat) deltas.push(`RAKYAT ${choice.statDelta.rakyat > 0 ? '+' : ''}${choice.statDelta.rakyat}`);
-      if (choice.statDelta.kuasa) deltas.push(`KUASA ${choice.statDelta.kuasa > 0 ? '+' : ''}${choice.statDelta.kuasa}`);
-      if (choice.statDelta.chaos) deltas.push(`CHAOS ${choice.statDelta.chaos > 0 ? '+' : ''}${choice.statDelta.chaos}`);
-
-      ctx.fillStyle = '#fde047';
-      ctx.font = '800 26px ui-monospace, monospace';
-      ctx.fillText(deltas.join('  •  ') || 'TAKDIR BERGESER...', 0, cardH / 2 - 140, cardW - 80);
-
-      if (choice.addObjects?.length) {
-        ctx.fillStyle = '#4ade80';
-        ctx.font = '800 24px ui-monospace, monospace';
-        ctx.fillText(`+ PUSAKA: ${KEY_OBJECTS[choice.addObjects[0]].fullName}`, 0, cardH / 2 - 80, cardW - 80);
-      } else if (choice.removeObjects?.length) {
-        ctx.fillStyle = '#fb7185';
-        ctx.font = '800 24px ui-monospace, monospace';
-        ctx.fillText(`- HILANG: ${KEY_OBJECTS[choice.removeObjects[0]].fullName}`, 0, cardH / 2 - 80, cardW - 80);
-      }
+    ctx.fillStyle = 'rgba(12, 6, 24, 0.68)';
+    ctx.fillRect(0, 250, width, 1110);
+    this.drawPixelCard(ctx, 88, 376, width - 176, 902, '#19112d', '#ffd166', '#522746', '#fff1be');
+    this.drawPixelCard(ctx, center - 234, 338, 468, 84, left ? '#913554' : '#254aa2', '#ffd166');
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff9ed';
+    ctx.font = '800 32px ui-monospace, monospace';
+    ctx.fillText(`DAMPAK PILIHAN ${left ? 1 : 2}`, center, 392);
+    ctx.font = '900 44px system-ui, sans-serif';
+    ctx.fillStyle = '#ffd67a';
+    ctx.fillText(choice.shortTag, center, 502, 780);
+    ctx.fillStyle = '#f9f4ff';
+    ctx.font = '600 29px system-ui, sans-serif';
+    this.drawWrappedText(ctx, lastOutcomeText, center, 560, 774, 39, true);
+    ctx.font = '700 23px ui-monospace, monospace';
+    ctx.fillStyle = '#cbbfdc';
+    for (const [i, label] of ['STATUS', 'AWAL', 'KINI', 'DAMPAK'].entries()) {
+      ctx.fillText(label, [255, 468, 672, 853][i], 716);
     }
-
+    STAT_KEYS.forEach((key, index) => {
+      const y = 738 + index * 94;
+      const change = impact.delta[key];
+      const color = change === 0 ? '#b5aaca' : (key === 'chaos' ? change < 0 : change > 0) ? '#6bf2c0' : '#ff96a6';
+      ctx.fillStyle = index % 2 ? '#231936' : '#322346';
+      ctx.fillRect(138, y, width - 276, 82);
+      ctx.font = '800 31px ui-monospace, monospace';
+      ctx.fillStyle = '#fff1c8';
+      ctx.fillText(key.toUpperCase(), 255, y + 52);
+      ctx.fillStyle = '#c9bddb';
+      ctx.fillText(String(impact.before[key]), 468, y + 52);
+      ctx.fillText('→', 570, y + 52);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(String(impact.after[key]), 672, y + 52);
+      ctx.fillStyle = color;
+      ctx.fillText(change > 0 ? '+' + change : String(change), 853, y + 52);
+    });
+    ctx.fillStyle = '#ede4fd';
+    ctx.font = '600 25px system-ui, sans-serif';
+    ctx.fillText(impact.note || 'Hijau menguntungkan Joko. Chaos yang turun berarti situasi mereda.', center, 1164, 772);
+    ctx.fillStyle = '#ffd166';
+    ctx.font = '800 23px ui-monospace, monospace';
+    ctx.fillText(this.story.manualChoices ? 'LANJUT / SKIP  ▶' : 'CERITA BERLANJUT…', center, 1228);
     ctx.restore();
   }
 
@@ -1702,6 +1964,7 @@ export class GameEngine {
     if (direct) return direct;
     const fallbacks: Partial<Record<CutsceneId, CutsceneId>> = {
       cs03b_luka_joko: 'cs03_preman_pasar',
+      cs07b_laras_selamat: 'cs01_laras_senja',
       cs08b_sumpah_rakyat: 'cs01_laras_senja',
       cs13_demo_mahasiswa: 'cs10_debat_nasional',
       cs14_sidang_dpr: 'cs09_skandal_kpk',
@@ -1717,15 +1980,27 @@ export class GameEngine {
     const active = this.story.activeCutscene;
     if (!active) return;
     const cs = this.getCutsceneImage(active.cutsceneId);
+    const artworkTop = 300;
+    const artworkBottom = 1380;
 
     const zoom = 1.06 + Math.sin(this.elapsed * 0.6) * 0.025;
     const panX = -this.parallaxX * 36;
 
     if (cs?.complete && cs.naturalWidth > 0) {
-      const scale = Math.max(width / cs.naturalWidth, height / cs.naturalHeight) * zoom;
+      const showFullArtwork = FULL_FRAME_CUTSCENES.has(active.cutsceneId);
+      const artworkHeight = artworkBottom - artworkTop;
+      const scale = showFullArtwork
+        ? Math.min(width / cs.naturalWidth, artworkHeight / cs.naturalHeight)
+        : Math.max(width / cs.naturalWidth, height / cs.naturalHeight) * zoom;
       const dw = cs.naturalWidth * scale;
       const dh = cs.naturalHeight * scale;
-      ctx.drawImage(cs, (width - dw) / 2 + panX, (height - dh) / 2 - 40, dw, dh);
+      const x = (width - dw) / 2 + (showFullArtwork ? 0 : panX);
+      const y = showFullArtwork ? artworkTop + (artworkHeight - dh) / 2 : (height - dh) / 2 - 40;
+      if (showFullArtwork) {
+        ctx.fillStyle = '#090710';
+        ctx.fillRect(0, artworkTop, width, artworkHeight);
+      }
+      ctx.drawImage(cs, x, y, dw, dh);
     } else {
       ctx.fillStyle = '#140f1d';
       ctx.fillRect(0, 0, width, height);
@@ -1740,18 +2015,17 @@ export class GameEngine {
 
     // Cinematic Letterbox Bars
     ctx.fillStyle = '#090710';
-    ctx.fillRect(0, 0, width, 300);
-    ctx.fillRect(0, 1380, width, height - 1380);
+    ctx.fillRect(0, 0, width, artworkTop);
+    ctx.fillRect(0, artworkBottom, width, height - artworkBottom);
     ctx.fillStyle = '#ffd166';
-    ctx.fillRect(0, 300, width, 4);
-    ctx.fillRect(0, 1380, width, 4);
+    ctx.fillRect(0, artworkTop, width, 4);
+    ctx.fillRect(0, artworkBottom, width, 4);
 
     ctx.fillStyle = '#ffd166';
     ctx.font = '800 30px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(active.title, width / 2, 240, width - 96);
 
-    const shown = active.dialogue.slice(0, Math.floor(this.typewriterChars));
     ctx.textAlign = 'left';
     ctx.fillStyle = '#ffd166';
     ctx.font = '800 30px ui-monospace, monospace';
@@ -1759,7 +2033,7 @@ export class GameEngine {
 
     ctx.fillStyle = '#fff7ed';
     ctx.font = '600 34px system-ui, sans-serif';
-    this.drawWrappedText(ctx, shown, 76, 1510, width - 152, 46);
+    this.drawWrappedText(ctx, active.dialogue, 76, 1510, width - 152, 46, false, Math.floor(this.typewriterChars));
   }
 
   private renderChapterRecapOverlay(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -1808,21 +2082,44 @@ export class GameEngine {
     ctx.fillStyle = '#fbbf24';
     ctx.font = '800 26px ui-monospace, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`★  ${tr.chapterTag}  ★`, width / 2, 650, width - 160);
 
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 46px system-ui, sans-serif';
     ctx.fillText(tr.locationLabel, width / 2, 730, width - 160);
 
-    const shown = tr.narration.slice(0, Math.floor(this.typewriterChars));
     ctx.fillStyle = '#f8fafc';
     ctx.font = '600 34px system-ui, sans-serif';
-    this.drawWrappedText(ctx, shown, width / 2, 845, width - 210, 52, true);
+    this.drawWrappedText(ctx, tr.narration, width / 2, 845, width - 210, 52, true, Math.floor(this.typewriterChars));
 
     ctx.fillStyle = 'rgba(255, 209, 102, 0.7)';
     ctx.font = '700 21px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillText('MEMASUKI ADEGAN BERIKUTNYA...', width / 2, 1226);
+  }
+
+  private renderItemIntroScreen(ctx: CanvasRenderingContext2D, width: number, height: number, id: KeyObjectId): void {
+    const item = KEY_OBJECTS[id];
+    const icon = this.getReadyImage(`item-${id}`);
+    ctx.fillStyle = '#100b1b';
+    ctx.fillRect(0, 0, width, height);
+    this.drawPixelCard(ctx, 82, 304, width - 164, 994, '#211831', item.accentColor, '#372448', item.accentColor);
+
+    ctx.textAlign = 'center';
+    ctx.font = '800 26px ui-monospace, monospace';
+    ctx.fillStyle = item.accentColor;
+    ctx.fillText('ITEM BARU', width / 2, 390);
+    this.drawPixelCard(ctx, width / 2 - 192, 452, 384, 384, '#16111f', item.accentColor);
+    if (icon) {
+      const scale = 282 / Math.max(icon.naturalWidth, icon.naturalHeight);
+      const iw = icon.naturalWidth * scale;
+      const ih = icon.naturalHeight * scale;
+      ctx.drawImage(icon, (width - iw) / 2, 644 - ih / 2, iw, ih);
+    }
+    ctx.font = '800 45px system-ui, sans-serif';
+    ctx.fillStyle = '#fff7ed';
+    ctx.fillText(item.fullName, width / 2, 947, width - 270);
+    ctx.font = '600 31px system-ui, sans-serif';
+    this.drawWrappedText(ctx, ITEM_INTRO_TEXT[id], width / 2, 1024, width - 300, 47, true);
   }
 
   private renderCharacterIntroScreen(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -1895,15 +2192,10 @@ export class GameEngine {
     ctx.font = '800 24px ui-monospace, monospace';
     ctx.fillText(bio.role.toUpperCase(), width / 2, 1288, width - 180);
 
-    ctx.fillStyle = '#fde68a';
-    ctx.font = 'italic 700 26px system-ui, sans-serif';
-    ctx.fillText(`"${bio.tagline}"`, width / 2, 1346, width - 180);
-
-    const shown = bio.bio.slice(0, Math.floor(this.typewriterChars));
     ctx.fillStyle = '#fff7ed';
     ctx.font = '600 31px system-ui, sans-serif';
     ctx.textAlign = 'left';
-    this.drawWrappedText(ctx, shown, 106, 1422, width - 212, 46);
+    this.drawWrappedText(ctx, bio.bio, 106, 1360, width - 212, 46, false, Math.floor(this.typewriterChars));
   }
 
   private renderCinemaTitleCard(ctx: CanvasRenderingContext2D, width: number, height: number): void {
@@ -1961,7 +2253,7 @@ export class GameEngine {
     if (!ending) return;
 
     const endNum = String(ending.number).padStart(2, '0');
-    const isHappyFamilyEnding = [1, 2, 12, 19, 33, 35].includes(ending.number);
+    const isHappyFamilyEnding = [1, 2, 35].includes(ending.number);
     const cs =
       this.getReadyImage(`ending-${endNum}`) ??
       (isHappyFamilyEnding ? this.getReadyImage('coverFamilyEnding') : null) ??
@@ -2005,7 +2297,7 @@ export class GameEngine {
     ctx.font = '800 24px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(
-      `★  ENDING #${endNum} / ${this.story.getTotalEndingCount()}  •  ${ending.subtitle}  ★`,
+      `★  ENDING #${endNum}  •  ${ending.subtitle}  ★`,
       width / 2,
       50,
       width - 80,
@@ -2020,15 +2312,23 @@ export class GameEngine {
     this.drawWrappedText(ctx, ending.title, width / 2, 1362, width - 160, 52, true);
 
     ctx.fillStyle = '#fbbf24';
-    ctx.font = '800 22px ui-monospace, monospace';
-    ctx.fillText(`${ending.rarity.toUpperCase()} ENDING  •  ${ending.category.toUpperCase()}`, width / 2, 1432);
+    ctx.font = '900 33px ui-monospace, monospace';
+    ctx.fillText(`SKOR AKHIR  ${ending.score} / 100`, width / 2, 1432);
 
     ctx.fillStyle = '#fff7ed';
     ctx.font = '600 29px system-ui, sans-serif';
     ctx.textAlign = 'left';
     this.drawWrappedText(ctx, ending.epilogue, 92, 1492, width - 184, 42);
 
-    if (this.story.state.flags.giftPatronName) {
+    const { uang, rakyat, kuasa, chaos } = this.story.state.stats;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#c5e4ff';
+    ctx.font = '800 25px ui-monospace, monospace';
+    ctx.fillText(`UANG ${uang}  •  RAKYAT ${rakyat}  •  KUASA ${kuasa}  •  CHAOS ${chaos}`, width / 2, 1700, width - 170);
+    ctx.font = '600 22px system-ui, sans-serif';
+    ctx.fillText('Skor = (Uang + Rakyat + Kuasa + 100 − Chaos) ÷ 4', width / 2, 1735, width - 170);
+
+    if (ending.number === 36 && this.story.state.flags.giftPatronName) {
       ctx.fillStyle = '#ffd166';
       ctx.font = '800 22px ui-monospace, monospace';
       ctx.textAlign = 'center';
@@ -2043,7 +2343,7 @@ export class GameEngine {
     ctx.font = '800 23px ui-monospace, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(
-      `KOLEKSI ENDING TERBUKA: ${this.story.state.unlockedEndings.length} / ${this.story.getTotalEndingCount()}`,
+      `KOLEKSI ENDING TERBUKA: ${this.story.getActiveUnlockCount()} / ${this.story.getTotalEndingCount()}`,
       width / 2,
       1824,
     );
@@ -2057,6 +2357,7 @@ export class GameEngine {
     maxWidth: number,
     lineHeight: number,
     centered = false,
+    visibleChars = text.length,
   ): void {
     const words = text.split(' ');
     let line = '';
@@ -2065,14 +2366,16 @@ export class GameEngine {
     for (const word of words) {
       const test = line ? `${line} ${word}` : word;
       if (ctx.measureText(test).width > maxWidth && line) {
-        ctx.fillText(line, x, curY);
+        ctx.fillText(line.slice(0, visibleChars), x, curY);
+        visibleChars -= line.length + 1;
+        if (visibleChars <= 0) return;
         line = word;
         curY += lineHeight;
       } else {
         line = test;
       }
     }
-    if (line) ctx.fillText(line, x, curY);
+    if (line && visibleChars > 0) ctx.fillText(line.slice(0, visibleChars), x, curY);
   }
 
   private renderSafeZoneGuide(ctx: CanvasRenderingContext2D, width: number, height: number): void {

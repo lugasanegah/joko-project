@@ -6,19 +6,21 @@
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const DIST_DIR = path.join(ROOT, 'dist');
-const WORK_DIR = path.join(ROOT, '.video-tmp');
+const WORK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'joko-golden-render-'));
 const FRAMES_DIR = path.join(WORK_DIR, 'frames');
 const OUTPUT_DIR = path.join(ROOT, 'output');
-const OUTPUT_MP4 = path.join(OUTPUT_DIR, 'joko-golden-ending-short.mp4');
+const OUTPUT_MP4 = path.resolve(process.argv[2] ?? path.join(OUTPUT_DIR, 'joko-golden-ending-review.mp4'));
 const CHROME_BIN = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const FPS = 24;
 const ENDING_HOLD_SEC = 6.5;
+const MAX_RENDER_SECONDS = 900;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -32,7 +34,7 @@ const MIME = {
 };
 
 function startStaticServer() {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
       const cleanUrl = (req.url || '/').split('?')[0];
       const filePath = path.join(DIST_DIR, cleanUrl === '/' ? 'index.html' : cleanUrl);
@@ -45,6 +47,7 @@ function startStaticServer() {
       res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
       fs.createReadStream(filePath).pipe(res);
     });
+    server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
       resolve({ server, port: addr.port });
@@ -108,9 +111,9 @@ async function evalJs(send, expression) {
 }
 
 async function main() {
-  fs.rmSync(WORK_DIR, { recursive: true, force: true });
+  if (fs.existsSync(OUTPUT_MP4)) throw new Error(`Output already exists: ${OUTPUT_MP4}`);
   fs.mkdirSync(FRAMES_DIR, { recursive: true });
-  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+  fs.mkdirSync(path.dirname(OUTPUT_MP4), { recursive: true });
 
   console.log('1/5 Compiling native macOS AVFoundation MP4 encoder...');
   const muxBin = path.join(WORK_DIR, 'mux-mp4');
@@ -148,25 +151,35 @@ async function main() {
     await send('Runtime.enable');
 
     console.log('3/5 Waiting for all 100+ HD pixel art assets to load...');
+    let ready = false;
     for (let i = 0; i < 120; i++) {
-      const ready = await evalJs(send, 'Boolean(window.__cinemaApi && window.__cinemaApi.isReady())');
+      ready = await evalJs(send, 'Boolean(window.__cinemaApi && window.__cinemaApi.isReady())');
       if (ready) break;
       await sleep(250);
     }
+    if (!ready) throw new Error('Game assets did not finish loading');
 
     const dt = 1 / FPS;
     let frameIndex = 0;
     let endingStartedAt = null;
     let totalElapsed = 0;
+    let previousSection = null;
 
     console.log(`4/5 Capturing deterministic ${FPS}fps frames from GameEngine...`);
-    while (frameIndex < FPS * 260) {
-      const state = await evalJs(send, `window.__cinemaApi.step(${dt})`);
+    while (frameIndex < FPS * MAX_RENDER_SECONDS) {
+      const { state, dataUrl } = await evalJs(send, `({
+        state: window.__cinemaApi.step(${dt}),
+        dataUrl: window.__cinemaApi.captureDataUrl(0.88)
+      })`);
       totalElapsed = state.elapsed;
-      const dataUrl = await evalJs(send, 'window.__cinemaApi.captureDataUrl(0.88)');
       const base64 = dataUrl.split(',')[1];
       const fname = path.join(FRAMES_DIR, `frame_${String(frameIndex).padStart(6, '0')}.jpg`);
       fs.writeFileSync(fname, Buffer.from(base64, 'base64'));
+
+      if (state.section !== previousSection) {
+        console.log(`Section ${state.section} begins at ${totalElapsed.toFixed(1)}s`);
+        previousSection = state.section;
+      }
 
       if (frameIndex % (FPS * 10) === 0) {
         console.log(
@@ -175,6 +188,7 @@ async function main() {
       }
 
       if (state.phase === 'ending') {
+        if (state.endingNumber !== 35) throw new Error(`Expected Golden Ending #35, reached #${state.endingNumber}`);
         if (endingStartedAt === null) {
           endingStartedAt = state.elapsed;
           console.log(`  ★ Reached Ending #${state.endingNumber} at t=${state.elapsed.toFixed(1)}s — holding ${ENDING_HOLD_SEC}s!`);
@@ -183,6 +197,9 @@ async function main() {
         }
       }
       frameIndex++;
+    }
+    if (endingStartedAt === null || totalElapsed - endingStartedAt < ENDING_HOLD_SEC) {
+      throw new Error('Rendering stopped before the Golden Ending completed');
     }
 
     const audioEvents = await evalJs(send, 'window.__cinemaApi.getAudioEvents()');
@@ -213,5 +230,7 @@ async function main() {
 
 main().catch((err) => {
   console.error(err);
-  process.exit(1);
+  process.exitCode = 1;
+}).finally(() => {
+  fs.rmSync(WORK_DIR, { recursive: true, force: true });
 });

@@ -36,6 +36,7 @@ body.obs-mode #dev-panel {
 }
 
 .stage-wrapper {
+  position: relative;
   height: 100%;
   max-height: calc(100vh - 32px);
   aspect-ratio: 9 / 16;
@@ -60,6 +61,47 @@ body.obs-mode .stage-wrapper {
   height: 100%;
   display: block;
   background: #0f172a;
+}
+
+#web-choice-cards {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+#web-choice-cards button {
+  position: absolute;
+  pointer-events: auto;
+  background: transparent;
+  border-radius: 4px;
+  touch-action: manipulation;
+}
+
+#web-choice-cards button:focus-visible {
+  outline: 3px solid #fff3bf;
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  #web-choice-cards button:hover {
+    box-shadow: inset 0 0 0 2px #ffde8a;
+    background: rgb(255 222 138 / 8%);
+  }
+}
+
+#web-play-link {
+  font-size: 13px;
+  color: #a5e7ff;
+  width: fit-content;
+}
+
+.web-play-mode .live-only {
+  display: none;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 
 .dev-panel {
@@ -209,4 +251,33 @@ button.secondary {
   gap: 6px;
   font-size: 12px;
   color: #cbd5e1;
+}
+
+@media (max-width: 760px) {
+  body.web-play-mode {
+    overflow: auto;
+  }
+
+  .web-play-mode #app {
+    flex-direction: column;
+    height: auto;
+    padding: 8px;
+    gap: 12px;
+  }
+
+  .web-play-mode .stage-wrapper {
+    width: min(100%, calc(56.25svh - 9px));
+    height: auto;
+    flex: none;
+  }
+
+  .web-play-mode .dev-panel {
+    width: min(100%, 420px);
+    height: auto;
+    max-height: none;
+  }
+
+  .web-play-mode #event-log {
+    max-height: 180px;
+  }
 }
