@@ -15,9 +15,9 @@ const ratih = { spriteId: 'ratih', npcId: 'ratih', x: 696, depth: 'front', facin
 const slametRoom: NonNullable<DialogueBeat['stage']> = { location: 'ruang_slamet', cast: [slamet] };
 const slametShock = { ...slamet, spriteId: 'slamet_shock' } as const;
 const sariInside = { ...sari, x: 438, depth: 'front', facing: 'right', enterFrom: 'left' } as const;
-const laras = { spriteId: 'laras_listen', npcId: 'laras', x: 710, depth: 'front', facing: 'left' } as const;
+const laras = { enterFrom: 'right', spriteId: 'laras_listen', npcId: 'laras', x: 710, depth: 'front', facing: 'left' } as const;
 const hendra = { spriteId: 'hendra', npcId: 'hendra', x: 734, depth: 'front', facing: 'left', enterFrom: 'right' } as const;
-const darmi = { spriteId: 'darmi', npcId: 'darmi', x: 904, depth: 'mid', facing: 'left' } as const;
+const darmi = { enterFrom: 'right', spriteId: 'darmi', npcId: 'darmi', x: 904, depth: 'mid', facing: 'left' } as const;
 
 export const ACT2_DIALOGUES: Record<string, CardDialogueScript> = {
   act2_s7_pak_slamet_pns: {

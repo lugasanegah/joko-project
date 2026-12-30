@@ -2,6 +2,7 @@ import './styles.css';
 import { io } from 'socket.io-client';
 import { GameEngine, WEB_CHOICE_LAYOUT } from './game/GameEngine';
 import { ReelsEngine } from './reels/ReelsEngine';
+import { startPreview } from './reels/preview';
 import type { CinemaMode } from './story/StoryManager';
 import type {
   ChatEventPayload,
@@ -26,6 +27,7 @@ document.body.classList.toggle('web-play-mode', isWebPlay);
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 
 if (isReelsMode) {
+  document.body.classList.add('reels-mode');
   const episodeId = params.get('ep') ?? 'ep01';
   const reels = new ReelsEngine(canvas, episodeId);
   if (recordMode) {
@@ -47,7 +49,11 @@ if (isReelsMode) {
       getAudioCues: () => reels.audioCues,
     };
   } else {
-    reels.start();
+    const clean = params.get('obs') === '1' || params.get('clean') === '1';
+    void startPreview(reels, canvas, clean).catch(error => {
+      console.error(error);
+      canvas.insertAdjacentText('afterend', 'Reels gagal dimuat. Coba muat ulang.');
+    });
   }
 } else {
 const badge = document.getElementById('connection-badge') as HTMLSpanElement;

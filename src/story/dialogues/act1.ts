@@ -14,8 +14,8 @@ const oyen = { spriteId: 'mpus_sneak', npcId: 'mpus', x: 615, depth: 'front', fa
 const oyenResting = { ...oyen, spriteId: 'mpus_lean', enterFrom: undefined } as const;
 const sura = { spriteId: 'jago', npcId: 'jago', x: 708, depth: 'front', facing: 'left', enterFrom: 'right' } as const;
 const marketDarmi = { spriteId: 'darmi', npcId: 'darmi', x: 835, depth: 'mid', facing: 'left', enterFrom: 'right' } as const;
-const firstCoop = { ...b('narrator', 'Narator', '', 'Seusai pasar tutup, para petani berkumpul di kios Bu Darmi. Mereka sepakat membentuk Koperasi Gabah Lawu. Mulai musim depan, setiap orang boleh melihat hasil timbang dan membandingkan harga.'), stage: { cast: [marketDarmi] } } satisfies DialogueBeat;
-const coopMandate = { ...b('darmi', 'Bu Darmi', '', 'Ko, orang-orang minta kamu pegang koperasinya. Kita pakai timbangan yang bisa dilihat semua orang. Bawa berita acara rapat ke Pemda, ya. Gudang dan penjualan bersama belum bisa jalan resmi tanpa berkas itu.'), stage: { cast: [marketDarmi] } } satisfies DialogueBeat;
+const firstCoop = { ...b('narrator', 'Narator', '', 'Seusai pasar tutup, para petani berkumpul di kios Bu Darmi. Mereka sepakat membentuk Koperasi Gabah Lawu. Mulai musim depan, setiap orang boleh melihat hasil timbang dan membandingkan harga.'), stage: { illustration: 'cs25_rapat_kios', cast: [] } } satisfies DialogueBeat;
+const coopMandate = { ...b('darmi', 'Bu Darmi', '', 'Ko, orang-orang minta kamu pegang koperasinya. Kita pakai timbangan yang bisa dilihat semua orang. Bawa berita acara rapat ke Pemda, ya. Gudang dan penjualan bersama belum bisa jalan resmi tanpa berkas itu.'), stage: { illustration: 'cs25_rapat_kios', cast: [] } } satisfies DialogueBeat;
 
 export const ACT1_DIALOGUES: Record<string, CardDialogueScript> = {
   act1_s1_warisan_bapak: {

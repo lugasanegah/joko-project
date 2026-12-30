@@ -5,12 +5,12 @@ import Foundation
 import ImageIO
 
 guard CommandLine.arguments.count >= 5 else {
-    fputs("Usage: mux-mp4 <frames_dir> <audio.wav> <output.mp4> <fps>\n", stderr)
+    fputs("Usage: mux-mp4 <frames_dir> <audio.wav|-> <output.mp4> <fps>\n", stderr)
     exit(1)
 }
 
 let framesDir = URL(fileURLWithPath: CommandLine.arguments[1])
-let audioURL = URL(fileURLWithPath: CommandLine.arguments[2])
+let audioPath = CommandLine.arguments[2]
 let outputURL = URL(fileURLWithPath: CommandLine.arguments[3])
 let fps = Int32(CommandLine.arguments[4]) ?? 24
 
@@ -32,7 +32,7 @@ guard let firstURL = frameFiles.first,
 
 let width = firstImg.width
 let height = firstImg.height
-print("Encoding \(frameFiles.count) frames (\(width)x\(height) @ \(fps)fps) + AAC audio -> \(outputURL.path)")
+print("Encoding \(frameFiles.count) frames (\(width)x\(height) @ \(fps)fps) -> \(outputURL.path)")
 
 let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
 
@@ -61,13 +61,18 @@ let adaptor = AVAssetWriterInputPixelBufferAdaptor(
 writer.add(videoInput)
 
 // Audio reader + AAC writer input
-let audioAsset = AVURLAsset(url: audioURL)
-let audioReader = try AVAssetReader(asset: audioAsset)
-let audioTracks = audioAsset.tracks(withMediaType: .audio)
+var audioReader: AVAssetReader?
 var audioReaderOutput: AVAssetReaderTrackOutput? = nil
 var audioWriterInput: AVAssetWriterInput? = nil
 
-if let track = audioTracks.first {
+if audioPath != "-" {
+    let asset = AVURLAsset(url: URL(fileURLWithPath: audioPath))
+    guard let track = asset.tracks(withMediaType: .audio).first else {
+        fputs("Missing input audio track\n", stderr)
+        exit(1)
+    }
+    let reader = try AVAssetReader(asset: asset)
+    audioReader = reader
     let readerSettings: [String: Any] = [
         AVFormatIDKey: kAudioFormatLinearPCM,
         AVLinearPCMBitDepthKey: 16,
@@ -76,7 +81,7 @@ if let track = audioTracks.first {
         AVLinearPCMIsNonInterleaved: false,
     ]
     let out = AVAssetReaderTrackOutput(track: track, outputSettings: readerSettings)
-    audioReader.add(out)
+    reader.add(out)
     audioReaderOutput = out
 
     let aacSettings: [String: Any] = [
@@ -93,9 +98,7 @@ if let track = audioTracks.first {
 
 writer.startWriting()
 writer.startSession(atSourceTime: .zero)
-if audioReaderOutput != nil {
-    audioReader.startReading()
-}
+audioReader?.startReading()
 
 let colorSpace = CGColorSpaceCreateDeviceRGB()
 

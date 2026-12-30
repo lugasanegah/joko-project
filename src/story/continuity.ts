@@ -4,7 +4,17 @@ import type { CardDialogueScript, DialogueBeat, GameStoryState, StoryCard } from
 // Variants are per run. Never change the deck or the shared script in place.
 export function prepareCard(card: StoryCard, state: GameStoryState): StoryCard {
   if (card.id === 'act5_s25_skandal_kpk_sari' && !state.inventory.includes('flashdisk_bukti')) {
-    return { ...card, leftChoice: { ...card.leftChoice, label: 'Akui pembayaran dan buka buku kas', triggerCutscene: undefined } };
+    return {
+      ...card,
+      leftChoice: {
+        ...card.leftChoice,
+        label: 'Akui pembayaran dan buka buku kas',
+        triggerCutscene: {
+          cutsceneId: 'cs15b_buku_kas', title: 'RUANG SIDANG', speaker: 'JOKO', speakerId: 'joko',
+          dialogue: 'Di halaman ini, Pak. Waktu itu saya cuma menulis jumlahnya. Saya malu menjelaskan ke anggota untuk apa uang itu keluar.',
+        },
+      },
+    };
   }
   if (card.id === 'act6_s35_pilihan_hati_laras' && !state.flags.larasMarried) {
     return { ...card, leftChoice: { ...card.leftChoice, label: 'Pulang dan tentukan tanggal akad bersama Laras' } };
@@ -16,6 +26,11 @@ export function prepareDialogue(id: string, script: CardDialogueScript, state: G
   const { intro, afterLeft, afterRight } = script;
   const chose = (decision: string) => state.history.includes(decision);
   switch (id) {
+    case 'duka_saksi':
+    case 'usaha_modal': {
+      const illustration = id === 'duka_saksi' ? 'cs26_keluarga_saksi' : 'cs27_dua_tawaran';
+      return { ...script, intro: [{ ...intro[0], stage: { illustration, cast: [] } }, ...intro.slice(1)] };
+    }
     case 'act1_s4_preman_pasar':
       if (chose('act1_s3_laras_senja:left')) {
         return { ...script, intro: [line('narrator', 'Sebelum ke pasar, Joko dan Laras menemui Pak Sastro. Pembeli itu menawarkan harga rendah karena hanya satu truk yang mau masuk ke desa.'), ...intro] };

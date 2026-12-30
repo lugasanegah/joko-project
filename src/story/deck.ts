@@ -278,6 +278,10 @@ export const STORY_DECK: StoryCard[] = [
     speakerRole: 'Preman Pasar Solo',
     location: 'kampung_tetangga',
     timeOfDay: 'malam',
+    sceneCast: [
+      { spriteId: 'laras_worried', npcId: 'laras', x: 535, depth: 'mid', facing: 'right' },
+      { spriteId: 'jago', npcId: 'jago', x: 796, depth: 'front', facing: 'left' },
+    ],
     prompt: 'Sura terluka di teras. Laras sudah memanggil bantuan. Orang yang mengejarnya masih di gang.',
     leftChoice: {
       label: 'Persilakan Sura menunggu di dalam',
@@ -513,7 +517,6 @@ export const STORY_DECK: StoryCard[] = [
       scheduleCard: { inSections: 13, cardId: 'boomerang_dika_viral_rescue' },
       triggerCutscene: {
         cutsceneId: 'cs05_hadiah_dika',
-        requiresCareer: 'pejabat',
         title: 'CUTSCENE #05 • SEPEDA HARAPAN DI DESA SOLO',
         speaker: 'DIKA (ANAK SEKOLAH)',
         dialogue: '"Terima kasih, Pak Joko!! Besok kalau Dika sudah besar, Dika mau jadi orang jujur yang melindungi petani seperti Bapak!"',
@@ -555,7 +558,6 @@ export const STORY_DECK: StoryCard[] = [
       ],
       triggerCutscene: {
         cutsceneId: 'cs13_demo_mahasiswa',
-        requiresCareer: 'pejabat',
         title: 'CUTSCENE • DIALOG DI DEPAN BARISAN MAHASISWA',
         speaker: 'RAKA (KETUA BEM)',
         dialogue: '"Kami simpan salinannya, Pak. Kalau angkanya berubah, kami akan datang lagi."',
@@ -782,7 +784,6 @@ export const STORY_DECK: StoryCard[] = [
       ],
       triggerCutscene: {
         cutsceneId: 'cs07b_laras_selamat',
-        requiresCareer: 'pejabat',
         title: 'CUTSCENE #07 • MALAM BADAI: PENYELAMATAN LARAS',
         speaker: 'LARAS',
         dialogue: '"Kamu benar-benar datang, Mas Joko... Aku tahu kamu tak akan pernah membiarkanku sendirian!"',
@@ -801,7 +802,7 @@ export const STORY_DECK: StoryCard[] = [
       ],
       triggerCutscene: {
         cutsceneId: 'cs07_tragedi_laras',
-        title: 'CUTSCENE #07 • HUJAN DARAH DI RUMAH SOLO',
+        title: 'TERAS RUMAH LARAS',
         speaker: 'NARATOR',
         dialogue: '"Pagi itu Joko pulang membawa selendang Laras. Di teras, masih ada dua cangkir yang belum sempat disimpan."',
       },
@@ -832,7 +833,6 @@ export const STORY_DECK: StoryCard[] = [
       ],
       triggerCutscene: {
         cutsceneId: 'cs08b_sumpah_rakyat',
-        requiresCareer: 'pejabat',
         requiresLarasAlive: true,
         title: 'CUTSCENE • SUMPAH FAJAR DI LANGIT SOLO',
         speaker: 'JOKO',
@@ -852,7 +852,7 @@ export const STORY_DECK: StoryCard[] = [
       ],
       triggerCutscene: {
         cutsceneId: 'cs08_joko_bangkit',
-        title: 'CUTSCENE #08 • BANGKITNYA SANG TIRAN',
+        title: 'LORONG PASAR SOLO',
         speaker: 'JOKO',
         dialogue: '"Aku tahu di mana truk itu biasa berhenti. Malam ini aku akan menunggu di sana. Biar mereka yang menjelaskan kenapa tiga kios itu tutup."',
       },

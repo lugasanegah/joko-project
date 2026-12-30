@@ -1,0 +1,124 @@
+import type { ReelsActorSpec } from './episodes';
+import type { Frame } from './timeline';
+
+// Registration points in source pixels, measured at the knees or standing foot.
+// The artist's sheets have four columns. A second row continues the action.
+interface Sheet {
+  rows: 1 | 2;
+  splitY?: number;
+  head: number | Partial<Record<ReelsActorSpec['who'], number>>;
+  x: number[];
+  floor: number[];
+}
+const sheets: Record<string, Sheet> = {
+  'reels/rawat-padi-v5.png': {
+    // The clear strip between the two characters sits above the geometric midpoint.
+    rows: 2, splitY: 500, head: { joko: 190, laras: 201 }, x: [159, 151, 140, 137, 216, 210, 203, 198], floor: [469, 468, 468, 468, 529, 529, 529, 529],
+  },
+  'reels/joko-rehat-v4.png': {
+    rows: 2, head: 193, x: [185, 160, 149, 145, 198, 175, 163, 165], floor: [487],
+  },
+  'reels/tanam-v2.png': {
+    rows: 2, head: 202, x: [195, 176, 151, 143, 140, 143, 142, 142], floor: [451, 451, 451, 450, 450, 450, 450, 450],
+  },
+  'reels/langkah-joko-v2.png': {
+    rows: 2, head: 180, x: [205, 203, 204, 203, 209, 203, 202, 207], floor: [466, 465, 465, 465, 468, 468, 466, 467],
+  },
+  'reels/langkah-karto-v2.png': {
+    rows: 2, head: 210, x: [199, 200, 200, 201, 199, 198, 198, 198], floor: [469, 466, 465, 457, 468, 465, 465, 468],
+  },
+  'reels/langkah-laras-v2.png': {
+    rows: 2, head: 164, x: [205, 206, 206, 206, 208, 206, 206, 206], floor: [469, 464, 464, 465, 467, 465, 464, 461],
+  },
+  'reels/pangku-tatap-v3.png': { rows: 2, head: 234, x: [197], floor: [454, 454, 454, 454, 456, 456, 456, 456] },
+  'reels/menoleh-v2.png': { rows: 2, head: 229, x: [205], floor: [458, 458, 458, 458, 463, 463, 463, 463] },
+  'reels/sapa-karto-v2.png': { rows: 1, head: 302, x: [265], floor: [710] },
+  'reels/jaga-joko-v2.png': { rows: 1, head: 336, x: [291, 280, 227, 227], floor: [700] },
+  'reels/oyen-meringkuk-v3.png': { rows: 1, head: 244, x: [263], floor: [527, 526, 526, 526] },
+  'reels/jaga-oyen-v2.png': {
+    rows: 2, head: 158, x: [195, 200, 202, 209, 203, 201, 201, 201], floor: [403, 398, 398, 403, 400, 400, 400, 400],
+  },
+  'reels/joko-pematang.png': { rows: 1, head: 333, x: [272], floor: [699] },
+  'reels/karto-pematang.png': { rows: 1, head: 336, x: [272], floor: [706] },
+  'reels/laras-pematang.png': { rows: 1, head: 261, x: [314, 269, 234, 234], floor: [701] },
+};
+
+// Source pixels below the last opaque foot on single-frame PNGs.
+const padding: Record<string, number> = {
+  'reels/bapak-chibi-v4.png': 44,
+  'v5/joko-petani-idle-v4.png': 12,
+  'v5/joko-petani-concerned.png': 12,
+  'v5/npc-karto-berpikir.png': 5,
+  'v5/npc-darmi-walk.png': 15,
+  'reels/darmi.png': 5,
+  'reels/sura.png': 13,
+};
+export const soleInset = (file: string) => padding[file] ?? 0;
+
+// Use head width in world pixels as the scale reference across all poses.
+// Measurements exclude hands, hats on backs, and props. Never fit a crouch to standing height.
+export const headWidth = { bapak: 187, joko: 186, karto: 182, laras: 180, oyen: 69 };
+const singleHead: Record<string, number> = {
+  'v5/joko-petani-idle-v4.png': 222,
+  'v5/joko-petani-concerned.png': 226,
+  'joko-petani-harvest.png': 265,
+  'reels/bapak-chibi-v4.png': 578,
+  'joko-petani-blush.png': 237,
+};
+
+export function spriteScale(actor: ReelsActorSpec, file: string, sourceHeight: number) {
+  // Older episodes have explicit staging heights.
+  if (actor.height !== undefined) return actor.height / sourceHeight;
+  const head = sheets[file]?.head ?? singleHead[file];
+  const width = typeof head === 'number' ? head : head?.[actor.who];
+  if (!width || actor.who === 'sura' || actor.who === 'darmi') throw new Error('Missing sprite scale: ' + file);
+  return headWidth[actor.who] / width;
+}
+
+export function spriteRect(file: string, frame: number, width: number, height: number) {
+  const sheet = sheets[file];
+  const col = frame % 4;
+  const sx = Math.round(width * col / 4);
+  const row = Math.floor(frame / 4);
+  const split = sheet.splitY ?? Math.round(height / sheet.rows);
+  const sy = row * split;
+  const h = row === 0 ? split : height - sy;
+  return {
+    sx, sy, w: Math.round(width * (col + 1) / 4) - sx, h,
+    pivot: sheet.x[frame] ?? sheet.x[0], floor: sheet.floor[frame] ?? sheet.floor[0],
+  };
+}
+
+export function actorMotion(a: ReelsActorSpec, f: Pick<Frame, 'local' | 'progress'>) {
+  let frame: number | undefined;
+  for (const [from, pose] of a.frames ?? []) if (f.progress >= from) frame = pose;
+  if (a.enter === undefined) return { entry: 1, file: a.pose, frame };
+  const t = Math.min(1, Math.max(0, a.arrival ? f.local / a.arrival :
+    a.who === 'oyen' ? (f.progress - 0.12) / 0.72 : f.local / 1.02));
+  if (t === 1) return { entry: 1, file: a.pose, frame };
+  if (a.stride && a.walk) {
+    // Ease into and out of a mostly even pace. Advance soles by distance, not wall-clock ticks.
+    const entry = t + 0.45 * t * (1 - t) * (2 * t - 1);
+    const { cycle, repeats } = a.stride;
+    return { entry, file: a.walk, frame: cycle[Math.floor(entry * repeats * cycle.length) % cycle.length] };
+  }
+  return { entry: 0.5 - 0.5 * Math.cos(Math.PI * t), file: a.walk ?? a.pose, frame: a.walk ? undefined : frame };
+}
+
+// World pixels on the 1080 × 1920 canvas. Only endpoints snap, so walks stay smooth.
+export const stageGrid = { step: 10, floor: 1110, vote: 887, lap: 55, pan: 93 } as const;
+const column = (x: number) => Math.round(x / stageGrid.step) * stageGrid.step;
+
+export function stagePoint(a: ReelsActorSpec, actors: ReelsActorSpec[], f: Frame, ground: number, pan: number):
+  ReturnType<typeof actorMotion> & { x: number; y: number } {
+  const motion = actorMotion(a, f);
+  if (a.lap) {
+    const host = actors.find(other => other.who === 'joko' && !other.lap);
+    if (!host) throw new Error('Missing Joko for lap pose in ' + f.beatId);
+    const seat = stagePoint(host, actors, f, ground, pan);
+    return { ...motion, x: seat.x + a.x, y: seat.y - stageGrid.lap };
+  }
+  const start = column(a.enter ?? a.x);
+  const x = start + (column(a.x) - start) * motion.entry - pan * stageGrid.pan;
+  return { ...motion, x, y: ground };
+}

@@ -88,7 +88,11 @@ export type CutsceneId =
   | 'cs21_gudang'
   | 'cs22_netizen'
   | 'cs23_ratih'
-  | 'cs24_debat';
+  | 'cs24_debat'
+  | 'cs25_rapat_kios'
+  | 'cs26_keluarga_saksi'
+  | 'cs27_dua_tawaran'
+  | 'cs15b_buku_kas';
 
 export type HeroPose = 'idle' | 'walk' | 'cheer' | 'shock' | 'angry' | 'hurt' | 'fallen'
   | 'plant' | 'harvest' | 'blush' | 'phone' | 'document' | 'diplomacy' | 'concerned';

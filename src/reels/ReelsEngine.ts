@@ -1,792 +1,604 @@
-import type { BgmTrack } from '../audio/SoundEngine';
-import { REELS_EPISODES, type ReelsActorSpec, type ReelsBeat, type ReelsEpisode } from './episodes';
+import { REELS_EPISODES, type Actor, type ReelsActorSpec, type ReelsBeat, type ReelsEpisode } from './episodes';
+import { soleInset, spriteRect, spriteScale, stageGrid, stagePoint } from './motion';
+import { drawPaddy, drawTerrace, lunchRows, plantingRoot, plantingSpot, seedOffsets } from './paddy';
+import { timeline, weekShot, type Frame } from './timeline';
 
-export interface ReelsAudioCue {
-  t: number;
-  type: 'bgm' | 'sfx' | 'voice';
-  value: string;
-}
-
-interface LeafParticle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  size: number;
-  rot: number;
-  vrot: number;
-  color: string;
-  depth: number;
-}
-
-const VIEW_TOP = 188;
-const VIEW_H = 1048; // y = 188..1236 -> huge clean cinema stage!
-const GROUND_Y: Record<'back' | 'mid' | 'front', number> = {
-  back: 1098,
-  mid: 1142,
-  front: 1190,
+const sets = {
+  jemuran: 'reels/halaman-jemur-v2.png',
+  dalam_lumbung: 'reels/dalam-lumbung-v3.png',
+  sawah: 'bg-sawah-garap.jpg', senja: 'bg-sawah-senja.jpg', kampung: 'bg-kampung-tetangga.jpg',
+  pasar: 'bg-pasar-solo-revisi.jpg', lumbung: 'layer-far-sky.jpg',
 };
-const DEPTH_SCALE: Record<'back' | 'mid' | 'front', number> = {
-  back: 0.76,
-  mid: 0.88,
-  front: 1.04,
+const foreground = 'layer-foreground.png';
+const fronds = 'layer-sawah-depan.png';
+const village = 'layer-mid-village.png';
+const stall = 'reels/lapak.png';
+const hay = 'reels/jerami.png';
+const sacks = 'prop-karung-beras.png';
+const book = 'item-buku_bapak.png';
+const ticket = 'v5/prop-karcis-timbang.png';
+const lunch = 'reels/bekal-pematang.png';
+const scene = 'cs01-laras-senja.jpg';
+const names: Record<Actor, string> = {
+  bapak: 'Bapak', joko: 'Joko', karto: 'Mbah Karto', darmi: 'Bu Darmi', laras: 'Laras', sura: 'Bang Sura', oyen: 'Oyen',
 };
+const gold = '#ffda82';
+const white = '#fff8e5';
+const ease = (p: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, p)));
+const mix = (a: number, b: number, p: number) => a + (b - a) * p;
+
+const memoryWeight = (frame: Frame) => ease(Math.min(frame.progress, 1 - frame.progress) / 0.095);
+
+export function assetsFor(episode: ReelsEpisode) {
+  const files = new Set<string>();
+  for (const b of episode.beats) {
+    files.add(b.illustration ?? (b.mode === 'cutscene' ? scene : sets[b.location]));
+    if (b.location === 'pasar') files.add(stall);
+    else if (b.location !== 'dalam_lumbung') { files.add(foreground); files.add(fronds); }
+    if (b.location === 'lumbung') files.add(village);
+    if (b.lunch) files.add(lunch);
+    if (b.prop === 'straw') files.add(hay);
+    if (b.prop === 'seedlings' || b.prop === 'crookedRows') files.add(plantingSpot.pose);
+    if (b.prop === 'rice' || b.prop === 'ticket') files.add(sacks);
+    if (b.prop === 'ticket') files.add(ticket);
+    if (b.prop === 'book') files.add(book);
+  }
+  for (const beat of episode.beats) for (const actor of [...beat.actors, ...(beat.weeks?.actors ?? [])]) {
+    files.add(actor.pose);
+    if (actor.walk) files.add(actor.walk);
+  }
+  return files;
+}
 
 export class ReelsEngine {
-  public readonly episode: ReelsEpisode;
-  private readonly canvas: HTMLCanvasElement;
+  readonly episode: ReelsEpisode;
   private readonly ctx: CanvasRenderingContext2D;
-
-  private rafId: number | null = null;
-  private lastTime = 0;
+  private readonly images: Record<string, HTMLImageElement> = {};
+  private clock: ReturnType<typeof timeline>;
   private elapsed = 0;
-  private beatIndex = 0;
-  private beatElapsed = 0;
-  private finished = false;
+  showGrid = false;
 
-  private beatDurations: Record<string, number> = {};
-  private lastBgm: BgmTrack | null = null;
-  public audioCues: ReelsAudioCue[] = [];
-
-  private images: Record<string, HTMLImageElement> = {};
-  private leaves: LeafParticle[] = [];
-
-  constructor(canvas: HTMLCanvasElement, episodeId = 'ep01') {
-    this.canvas = canvas;
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Canvas 2D unavailable');
-    this.ctx = context;
-    this.episode = REELS_EPISODES[episodeId] ?? REELS_EPISODES.ep01;
-
-    for (const b of this.episode.beats) {
-      this.beatDurations[b.id] = b.fallbackDurationSec + (b.tailPauseSec ?? 0.4);
-    }
-
-    this.preloadAssets();
-    this.initParticles();
-    this.emitBeatAudio(this.episode.beats[0], 0);
-  }
-
-  public setVoiceDurations(voiceSecondsByBeatId: Record<string, number>): void {
-    for (const b of this.episode.beats) {
-      const voiceSec = voiceSecondsByBeatId[b.id];
-      if (typeof voiceSec === 'number' && voiceSec > 0) {
-        this.beatDurations[b.id] = voiceSec + (b.tailPauseSec ?? 0.45);
-      }
-    }
-    // Reset playback timeline cleanly with exact synced durations
-    this.elapsed = 0;
-    this.beatIndex = 0;
-    this.beatElapsed = 0;
-    this.finished = false;
-    this.lastBgm = null;
-    this.audioCues = [];
-    this.emitBeatAudio(this.episode.beats[0], 0);
-  }
-
-  private emitBeatAudio(beat: ReelsBeat, atTime: number): void {
-    const t = Number(atTime.toFixed(3));
-    if (beat.bgm && beat.bgm !== this.lastBgm) {
-      this.lastBgm = beat.bgm;
-      this.audioCues.push({ t, type: 'bgm', value: beat.bgm });
-    }
-    if (beat.sfx) {
-      this.audioCues.push({ t, type: 'sfx', value: beat.sfx });
-    }
-    this.audioCues.push({ t: Number((atTime + 0.12).toFixed(3)), type: 'voice', value: beat.id });
-  }
-
-  private preloadAssets(): void {
-    const files = new Set<string>(['tarot-back-left.png', 'tarot-back-right.png']);
-    for (const b of this.episode.beats) {
-      if (b.bgAsset) files.add(b.bgAsset);
-      if (b.cutsceneAsset) files.add(b.cutsceneAsset);
-      if (b.spotlight?.asset) files.add(b.spotlight.asset);
-      if (b.actors) {
-        for (const a of b.actors) files.add(a.asset);
-      }
-    }
-    for (const fname of files) {
+  constructor(canvas: HTMLCanvasElement, id = 'ep01') {
+    this.episode = Object.hasOwn(REELS_EPISODES, id) ? REELS_EPISODES[id] : REELS_EPISODES.ep01;
+    this.clock = timeline(this.episode);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D unavailable');
+    this.ctx = ctx;
+    for (const file of assetsFor(this.episode)) {
       const img = new Image();
-      img.src = `/assets/hd-pixel/${fname}`;
-      this.images[fname] = img;
+      img.src = '/assets/hd-pixel/' + file;
+      this.images[file] = img;
     }
   }
 
-  public areAssetsLoaded(): boolean {
-    const imgs = Object.values(this.images);
-    return imgs.length > 0 && imgs.every((img) => img.complete);
+  areAssetsLoaded() {
+    return Object.values(this.images).every(i => i.complete && i.naturalWidth > 0);
   }
 
-  private getImg(fname?: string): HTMLImageElement | null {
-    if (!fname) return null;
-    const img = this.images[fname];
-    return img && img.complete && img.naturalWidth > 0 ? img : null;
+  async ready() {
+    await Promise.all(Object.values(this.images).map(i => i.decode()));
   }
 
-  private initParticles(): void {
-    const colors = ['#ffd166', '#f4a261', '#fde68a', '#fff3b0'];
-    for (let i = 0; i < 24; i++) {
-      this.leaves.push({
-        x: (i * 97) % 1080,
-        y: (i * 151) % 1920,
-        vx: -24 - (i % 5) * 8,
-        vy: 14 + (i % 4) * 5,
-        size: 7 + (i % 4) * 2,
-        rot: (i * 0.7) % (Math.PI * 2),
-        vrot: (i % 2 === 0 ? 1 : -1) * 1.4,
-        color: colors[i % colors.length],
-        depth: 0.5 + (i % 3) * 0.3,
-      });
-    }
+  get audioCues() { return this.clock.cues; }
+  get starts() { return this.clock.starts; }
+  get duration() { return this.clock.duration; }
+
+  setVoiceDurations(map: Record<string, number>) {
+    this.clock = timeline(this.episode, map);
+    this.elapsed = 0;
   }
 
-  public start(): void {
-    if (this.rafId !== null) return;
-    this.lastTime = performance.now();
-    const tick = (now: number) => {
-      const dt = Math.min((now - this.lastTime) / 1000, 0.05);
-      this.lastTime = now;
-      this.stepFixed(dt);
-      if (!this.finished) {
-        this.rafId = requestAnimationFrame(tick);
-      }
-    };
-    this.rafId = requestAnimationFrame(tick);
+  stepFixed(dt: number) {
+    return this.seek(this.elapsed + dt);
   }
 
-  public stepFixed(dt: number): {
-    done: boolean;
-    elapsed: number;
-    beatIndex: number;
-    beatId: string;
-    totalBeats: number;
-  } {
-    this.elapsed += dt;
-    this.beatElapsed += dt;
-
-    for (const leaf of this.leaves) {
-      leaf.x += leaf.vx * dt * leaf.depth;
-      leaf.y += leaf.vy * dt * leaf.depth;
-      leaf.rot += leaf.vrot * dt;
-      if (leaf.x < -30) leaf.x = 1110;
-      if (leaf.y > 1950) {
-        leaf.y = -30;
-        leaf.x = (leaf.x + 317) % 1080;
-      }
-    }
-
-    const currentBeat = this.episode.beats[this.beatIndex];
-    const dur = this.beatDurations[currentBeat.id] ?? currentBeat.fallbackDurationSec;
-    if (this.beatElapsed >= dur) {
-      if (this.beatIndex + 1 < this.episode.beats.length) {
-        this.beatIndex += 1;
-        this.beatElapsed = 0;
-        this.emitBeatAudio(this.episode.beats[this.beatIndex], this.elapsed);
-      } else {
-        this.finished = true;
-      }
-    }
-
-    this.render();
-    const active = this.episode.beats[this.beatIndex];
-    return {
-      done: this.finished,
-      elapsed: this.elapsed,
-      beatIndex: this.beatIndex,
-      beatId: active.id,
-      totalBeats: this.episode.beats.length,
-    };
+  seek(seconds: number) {
+    const state = this.clock.at(seconds);
+    this.elapsed = state.elapsed;
+    this.paint(this.episode.beats[state.beatIndex], state);
+    return state;
   }
 
-  private render(): void {
-    const { ctx, canvas } = this;
-    const { width, height } = canvas;
-    ctx.imageSmoothingEnabled = false;
-
-    const beat = this.episode.beats[this.beatIndex];
-    const dur = this.beatDurations[beat.id] ?? beat.fallbackDurationSec;
-    const progress = Math.max(0, Math.min(1, this.beatElapsed / Math.max(0.1, dur)));
-
-    // Clean deep cinematic matte backdrop
-    ctx.fillStyle = '#08060e';
-    ctx.fillRect(0, 0, width, height);
-
-    if (beat.mode === 'title') {
-      this.renderTitleBeat(ctx, width, height, beat, progress);
-    } else if (beat.mode === 'stage') {
-      this.renderStageBeat(ctx, width, height, beat, progress);
-    } else if (beat.mode === 'spotlight') {
-      this.renderSpotlightBeat(ctx, width, height, beat, progress);
-    } else if (beat.mode === 'cutscene') {
-      this.renderCutsceneBeat(ctx, width, height, beat, progress);
-    } else if (beat.mode === 'cliffhanger') {
-      this.renderCliffhangerBeat(ctx, width, height, beat, progress);
-    }
-
-    // Minimalist Top Cinema Header (ZERO game HUD clutter!)
-    this.renderTopCinemaBar(ctx, width, beat);
-
-    // Clean Cinematic Storytelling Subtitles (Reels/TikTok Safe Zone!)
-    if (beat.mode !== 'cliffhanger') {
-      this.renderReelsSubtitle(ctx, width, beat, progress);
-    }
-
-    // Smooth cinematic crossfade at beat start/end
-    let fadeAlpha = 0;
-    if (this.beatElapsed < 0.32) {
-      fadeAlpha = 1 - this.beatElapsed / 0.32;
-    } else if (dur - this.beatElapsed < 0.28 && this.beatIndex < this.episode.beats.length - 1) {
-      fadeAlpha = 1 - (dur - this.beatElapsed) / 0.28;
-    }
-    if (fadeAlpha > 0) {
-      ctx.fillStyle = `rgba(8, 6, 14, ${Math.min(1, fadeAlpha * 0.85)})`;
-      ctx.fillRect(0, 0, width, height);
-    }
+  // Props and actors share a foot anchor, so zoom never lifts them from the ground.
+  private image(file: string, x: number, bottom: number, height: number, flip = false) {
+    const c = this.ctx;
+    const img = this.images[file];
+    const width = height * img.naturalWidth / img.naturalHeight;
+    c.save();
+    c.translate(Math.round(x), Math.round(bottom));
+    if (flip) c.scale(-1, 1);
+    c.drawImage(img, -width / 2, -height, width, height);
+    c.restore();
   }
 
-  private renderTopCinemaBar(ctx: CanvasRenderingContext2D, width: number, beat: ReelsBeat): void {
-    // Subtle dark gradient top safe zone for Reels/TikTok
-    const grad = ctx.createLinearGradient(0, 0, 0, 195);
-    grad.addColorStop(0, 'rgba(8, 6, 14, 0.96)');
-    grad.addColorStop(0.85, 'rgba(8, 6, 14, 0.86)');
-    grad.addColorStop(1, 'rgba(8, 6, 14, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, 195);
-
-    ctx.fillStyle = '#ffd166';
-    ctx.font = '800 24px ui-monospace, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(
-      `★  PART ${String(this.episode.partNumber).padStart(2, '0')}  •  ${this.episode.seriesTitle}  ★`,
-      width / 2,
-      106,
-      width - 100,
-    );
-
-    if (beat.sceneLabel) {
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = '700 21px ui-monospace, monospace';
-      ctx.fillText(beat.sceneLabel, width / 2, 148, width - 120);
-    }
+  private fade(y: number, end: number, color: string, opacity = 1) {
+    const c = this.ctx;
+    const gradient = c.createLinearGradient(0, y, 0, end);
+    gradient.addColorStop(0, color + '00');
+    gradient.addColorStop(1, color);
+    c.save();
+    c.globalAlpha = opacity;
+    c.fillStyle = gradient;
+    c.fillRect(0, end < y ? 0 : y, 1080, end < y ? y : 1920 - y);
+    c.restore();
   }
 
-  private renderTitleBeat(
-    ctx: CanvasRenderingContext2D,
-    width: number,
-    height: number,
-    beat: ReelsBeat,
-    progress: number,
-  ): void {
-    const cover = this.getImg(beat.bgAsset);
-    const zoom = (beat.zoomFrom ?? 1.02) + ((beat.zoomTo ?? 1.1) - (beat.zoomFrom ?? 1.02)) * progress;
-    if (cover) {
-      const scale = Math.max(width / cover.naturalWidth, height / cover.naturalHeight) * zoom;
-      const dw = cover.naturalWidth * scale;
-      const dh = cover.naturalHeight * scale;
-      ctx.drawImage(cover, (width - dw) / 2, (height - dh) / 2, dw, dh);
-    }
+  private paint(beat: ReelsBeat, f: Frame) {
+    const shot = weekShot(beat, f);
+    const b = beat.weeks ? { ...beat, actors: shot.actors, growth: shot.growth, daylight: shot.daylight,
+      sceneLabel: 'Minggu ke-' + shot.week } : beat;
+    const c = this.ctx;
+    const t = f.elapsed;
+    const p = ease(f.progress);
+    const pan = mix(b.camera[0], b.camera[1], p);
+    const market = b.location === 'pasar';
+    const indoors = b.location === 'dalam_lumbung';
+    const final = b.mode === 'cliffhanger';
+    const close = b.mode === 'cutscene';
+    const ground = final ? stageGrid.vote : stageGrid.floor;
+    c.fillStyle = '#25172d';
+    c.fillRect(0, 0, 1080, 1920);
+    c.save();
+    // Use the same lens at both sides of a continuous dialogue cut.
+    const zoom = b.mode === 'hook' ? 1.03 - 0.03 * p
+      : b.mode === 'cutscene' ? 1 + 0.055 * p
+      : 1 + (pan + 1) * (market ? 0.054 : 0.046);
+    c.translate(540, ground);
+    c.scale(zoom, zoom);
+    c.translate(-540, -ground);
 
-    const vignette = ctx.createLinearGradient(0, 0, 0, height);
-    vignette.addColorStop(0, 'rgba(8, 6, 14, 0.55)');
-    vignette.addColorStop(0.45, 'rgba(8, 6, 14, 0.15)');
-    vignette.addColorStop(0.75, 'rgba(8, 6, 14, 0.72)');
-    vignette.addColorStop(1, 'rgba(8, 6, 14, 0.96)');
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, width, height);
-
-    this.drawLeaves(ctx, 0, 0, width, height);
-
-    // Bold Epic Title Emblem centered cleanly above subtitle zone
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.lineWidth = 10;
-    ctx.strokeStyle = '#120c1c';
-    ctx.font = '900 66px system-ui, sans-serif';
-    ctx.strokeText('JOKO', width / 2, 920);
-    ctx.fillStyle = '#ffd166';
-    ctx.fillText('JOKO', width / 2, 920);
-
-    ctx.font = '900 44px system-ui, sans-serif';
-    ctx.strokeText('SANG PETANI SOLO', width / 2, 986);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText('SANG PETANI SOLO', width / 2, 986);
-
-    ctx.fillStyle = '#fde68a';
-    ctx.font = '800 26px ui-monospace, monospace';
-    ctx.strokeText(`PART 01 • ${this.episode.episodeTitle}`, width / 2, 1044);
-    ctx.fillText(`PART 01 • ${this.episode.episodeTitle}`, width / 2, 1044);
-    ctx.restore();
-  }
-
-  private renderStageBeat(
-    ctx: CanvasRenderingContext2D,
-    width: number,
-    _height: number,
-    beat: ReelsBeat,
-    progress: number,
-  ): void {
-    const bg = this.getImg(beat.bgAsset);
-    const zoom = (beat.zoomFrom ?? 1.03) + ((beat.zoomTo ?? 1.08) - (beat.zoomFrom ?? 1.03)) * progress;
-    const pan = (beat.panFrom ?? -0.15) + ((beat.panTo ?? 0.15) - (beat.panFrom ?? -0.15)) * progress;
-
-    // Clipped Full-Width Cinema Stage (y = 188..1236)
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, VIEW_TOP, width, VIEW_H);
-    ctx.clip();
-
-    if (bg) {
-      const coverScale = Math.max(width / bg.naturalWidth, VIEW_H / bg.naturalHeight) * zoom * 1.06;
-      const dw = bg.naturalWidth * coverScale;
-      const dh = bg.naturalHeight * coverScale;
-      const maxPan = Math.max(30, (dw - width) * 0.45);
-      const dx = (width - dw) * 0.5 - pan * Math.min(95, maxPan);
-      // Anchor bottom so ground plane aligns right under the characters' feet!
-      const dy = VIEW_TOP + VIEW_H - dh + Math.min(44, (dh - VIEW_H) * 0.25);
-      ctx.drawImage(bg, dx, dy, dw, dh);
-    }
-
-    // Subtle ground darkening gradient so characters pop cleanly
-    const floorGrad = ctx.createLinearGradient(0, VIEW_TOP + VIEW_H - 180, 0, VIEW_TOP + VIEW_H);
-    floorGrad.addColorStop(0, 'rgba(10, 7, 18, 0)');
-    floorGrad.addColorStop(1, 'rgba(10, 7, 18, 0.48)');
-    ctx.fillStyle = floorGrad;
-    ctx.fillRect(0, VIEW_TOP + VIEW_H - 180, width, 180);
-
-    // Draw grounded actors back -> mid -> front
-    const order: Record<'back' | 'mid' | 'front', number> = { back: 0, mid: 1, front: 2 };
-    const actors = [...(beat.actors ?? [])].sort((a, b) => order[a.depth] - order[b.depth]);
-    for (const actor of actors) {
-      this.drawReelsActor(ctx, actor, pan, progress);
-    }
-
-    // Atmospheric time-of-day tint
-    if (beat.tint === 'pagi') {
-      ctx.fillStyle = 'rgba(255, 245, 200, 0.08)';
-      ctx.fillRect(0, VIEW_TOP, width, VIEW_H);
-    } else if (beat.tint === 'senja') {
-      ctx.fillStyle = 'rgba(249, 115, 22, 0.11)';
-      ctx.fillRect(0, VIEW_TOP, width, VIEW_H);
-    } else if (beat.tint === 'malam') {
-      ctx.fillStyle = 'rgba(12, 16, 46, 0.36)';
-      ctx.fillRect(0, VIEW_TOP, width, VIEW_H);
-    }
-
-    this.drawLeaves(ctx, 0, VIEW_TOP, width, VIEW_H);
-    ctx.restore();
-
-    // Crisp gold cinema letterbox rules
-    ctx.fillStyle = '#ffd166';
-    ctx.fillRect(0, VIEW_TOP, width, 4);
-    ctx.fillRect(0, VIEW_TOP + VIEW_H, width, 4);
-  }
-
-  private drawReelsActor(
-    ctx: CanvasRenderingContext2D,
-    actor: ReelsActorSpec,
-    pan: number,
-    beatProgress: number,
-  ): void {
-    const img = this.getImg(actor.asset);
-    if (!img) return;
-    const parallax = actor.depth === 'back' ? 28 : actor.depth === 'mid' ? 46 : 64;
-    const x = actor.x - pan * parallax;
-    const footY = GROUND_Y[actor.depth];
-    const sc = DEPTH_SCALE[actor.depth] * (actor.scale ?? 1);
-    const isSpeakingNow =
-      Boolean(actor.speaking) &&
-      (!actor.speakingWindow ||
-        (beatProgress >= actor.speakingWindow[0] && beatProgress <= actor.speakingWindow[1]));
-    const bob =
-      isSpeakingNow
-        ? Math.abs(Math.sin(this.elapsed * 10)) * 12
-        : actor.bobStyle === 'cheer'
-          ? Math.abs(Math.sin(this.elapsed * 9.5)) * 18
-          : actor.bobStyle === 'talk'
-            ? Math.abs(Math.sin(this.elapsed * 7.2)) * 7
-            : actor.bobStyle === 'tense'
-              ? Math.sin(this.elapsed * 14) * 3
-              : Math.sin(this.elapsed * 3.2) * 3.5;
-
-    ctx.fillStyle = actor.depth === 'back' ? 'rgba(10, 7, 18, 0.36)' : 'rgba(10, 7, 18, 0.54)';
-    ctx.beginPath();
-    ctx.ellipse(x, footY - 4, 68 * sc, 16 * sc, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const h = 320 * sc;
-    const w = (img.naturalWidth / img.naturalHeight) * h;
-    ctx.save();
-    ctx.translate(x, footY - bob);
-    if (actor.depth === 'back') ctx.globalAlpha = 0.9;
-    ctx.scale(actor.facing === 'left' ? -1 : 1, 1);
-    ctx.drawImage(img, -w / 2, -h, w, h);
-    ctx.restore();
-
-    if (isSpeakingNow) {
-      this.drawSpeakerIndicator(ctx, x, footY - h - bob - 26, actor.speakerColor ?? '#ffd586');
-    }
-  }
-
-  /** Animated pixel-art 3-bar sound-wave bubble above the speaking character's head (matches TikTok LIVE GameEngine) */
-  private drawSpeakerIndicator(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
-    ctx.save();
-    // Crisp dark pixel bubble + subtle gold/color rim so it pops over bright skies too
-    ctx.fillStyle = '#0d0816';
-    ctx.fillRect(x - 31, y - 22, 62, 34);
-    ctx.fillStyle = color;
-    ctx.fillRect(x - 29, y - 20, 58, 30);
-    ctx.fillStyle = '#171221';
-    ctx.fillRect(x - 26, y - 17, 52, 24);
-    // Tail pointer pointing down toward character head
-    ctx.fillStyle = '#0d0816';
-    ctx.fillRect(x - 7, y + 12, 14, 7);
-    ctx.fillStyle = '#171221';
-    ctx.fillRect(x - 5, y + 10, 10, 6);
-    // 3 animated sound-wave bars
-    ctx.fillStyle = color;
-    for (let i = 0; i < 3; i++) {
-      const barH = 6 + Math.round(Math.abs(Math.sin(this.elapsed * 9.5 + i * 1.4)) * 11);
-      ctx.fillRect(x - 15 + i * 12, y + 4 - barH, 6, barH);
-    }
-    ctx.restore();
-  }
-
-  private renderSpotlightBeat(
-    ctx: CanvasRenderingContext2D,
-    width: number,
-    _height: number,
-    beat: ReelsBeat,
-    progress: number,
-  ): void {
-    const sp = beat.spotlight;
-    if (!sp) return;
-
-    ctx.save();
-    ctx.fillStyle = sp.bgTint;
-    ctx.beginPath();
-    ctx.moveTo(0, 240);
-    ctx.lineTo(width, 160);
-    ctx.lineTo(width, 1188);
-    ctx.lineTo(0, 1236);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = sp.accentColor;
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(0, 240);
-    ctx.lineTo(width, 160);
-    ctx.moveTo(0, 1236);
-    ctx.lineTo(width, 1188);
-    ctx.stroke();
-    ctx.restore();
-
-    const halo = ctx.createRadialGradient(width / 2, 620, 40, width / 2, 620, 400);
-    halo.addColorStop(0, `${sp.accentColor}66`);
-    halo.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = halo;
-    ctx.fillRect(0, 180, width, 1020);
-
-    const img = this.getImg(sp.asset);
-    if (img) {
-      const zoom = 0.96 + progress * 0.08;
-      const h = 650 * zoom;
-      const w = (img.naturalWidth / img.naturalHeight) * h;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.beginPath();
-      ctx.ellipse(width / 2, 975, 190, 34, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.drawImage(img, (width - w) / 2, 985 - h, w, h);
-    }
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 54px system-ui, sans-serif';
-    ctx.fillText(sp.name, width / 2, 1068);
-
-    ctx.fillStyle = sp.accentColor;
-    ctx.font = '800 24px ui-monospace, monospace';
-    ctx.fillText(sp.role, width / 2, 1110);
-
-    ctx.fillStyle = '#fde68a';
-    ctx.font = 'italic 700 25px system-ui, sans-serif';
-    ctx.fillText(`"${sp.tagline}"`, width / 2, 1154);
-  }
-
-  private renderCutsceneBeat(
-    ctx: CanvasRenderingContext2D,
-    width: number,
-    _height: number,
-    beat: ReelsBeat,
-    progress: number,
-  ): void {
-    const cs = this.getImg(beat.cutsceneAsset);
-    const zoom = (beat.zoomFrom ?? 1.02) + ((beat.zoomTo ?? 1.09) - (beat.zoomFrom ?? 1.02)) * progress;
-    const csH = 1090;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, VIEW_TOP, width, csH);
-    ctx.clip();
-
-    if (cs) {
-      const scale = Math.max(width / cs.naturalWidth, csH / cs.naturalHeight) * zoom;
-      const dw = cs.naturalWidth * scale;
-      const dh = cs.naturalHeight * scale;
-      ctx.drawImage(cs, (width - dw) / 2, VIEW_TOP + (csH - dh) / 2, dw, dh);
-    }
-
-    this.drawLeaves(ctx, 0, VIEW_TOP, width, csH);
-    ctx.restore();
-
-    ctx.fillStyle = '#ffd166';
-    ctx.fillRect(0, VIEW_TOP, width, 5);
-    ctx.fillRect(0, VIEW_TOP + csH, width, 5);
-  }
-
-  private renderCliffhangerBeat(
-    ctx: CanvasRenderingContext2D,
-    width: number,
-    height: number,
-    beat: ReelsBeat,
-    progress: number,
-  ): void {
-    const ch = beat.cliffhanger;
-    if (!ch) return;
-
-    const bg = this.getImg(beat.bgAsset);
-    if (bg) {
-      const scale = Math.max(width / bg.naturalWidth, height / bg.naturalHeight) * (1.04 + progress * 0.04);
-      const dw = bg.naturalWidth * scale;
-      const dh = bg.naturalHeight * scale;
-      ctx.drawImage(bg, (width - dw) / 2, (height - dh) / 2, dw, dh);
-    }
-
-    ctx.fillStyle = 'rgba(9, 6, 18, 0.78)';
-    ctx.fillRect(0, 0, width, height);
-    this.drawLeaves(ctx, 0, 0, width, height);
-
-    // Dramatic Question Headline
-    this.drawPixelCard(ctx, 44, 210, width - 88, 140, 'rgba(24, 16, 42, 0.96)', '#ffd166');
-    ctx.fillStyle = '#ffd166';
-    ctx.font = '900 33px system-ui, sans-serif';
-    this.drawWrappedText(ctx, ch.headline, width / 2, 272, width - 160, 44, true);
-
-    // Two Giant Glowing Pixel Tarot Cards (PILIHAN 1 vs PILIHAN 2!)
-    const floatL = Math.sin(this.elapsed * 2.6) * 12;
-    const floatR = Math.sin(this.elapsed * 2.6 + Math.PI) * 12;
-    const cardW = 468;
-    const cardH = 770;
-    this.renderCliffhangerCard(ctx, {
-      cx: width * 0.27,
-      cy: 800 + floatL,
-      w: cardW,
-      h: cardH,
-      tilt: -0.032,
-      ribbonBg: '#dc2626',
-      accent: '#ffd166',
-      header: 'KOMEN "1"',
-      tag: ch.leftTag,
-      label: ch.leftLabel,
-      art: this.getImg('tarot-back-left.png'),
-    });
-    this.renderCliffhangerCard(ctx, {
-      cx: width * 0.73,
-      cy: 812 + floatR,
-      w: cardW,
-      h: cardH,
-      tilt: 0.032,
-      ribbonBg: '#2563eb',
-      accent: '#7dd3fc',
-      header: 'KOMEN "2"',
-      tag: ch.rightTag,
-      label: ch.rightLabel,
-      art: this.getImg('tarot-back-right.png'),
-    });
-
-    // High-Converting Marketing CTA Banner (Safely inside Reels/TikTok safe zone!)
-    const pulse = 1 + Math.sin(this.elapsed * 5.2) * 0.018;
-    ctx.save();
-    ctx.translate(width / 2, 1348);
-    ctx.scale(pulse, pulse);
-    this.drawPixelCard(ctx, -492, -74, 984, 148, 'rgba(124, 45, 72, 0.96)', '#ffd166', '#450a0a', '#fff7ed');
-    ctx.fillStyle = '#ffd166';
-    ctx.font = '900 32px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('TULIS "1" ATAU "2" DI KOMENTAR!', 0, -14);
-    ctx.fillStyle = '#fff7ed';
-    ctx.font = '700 24px system-ui, sans-serif';
-    ctx.fillText('Suara terbanyak jadi PART 2 • Main langsung di TikTok LIVE kami!', 0, 36);
-    ctx.restore();
-  }
-
-  private renderCliffhangerCard(
-    ctx: CanvasRenderingContext2D,
-    cfg: {
-      cx: number;
-      cy: number;
-      w: number;
-      h: number;
-      tilt: number;
-      ribbonBg: string;
-      accent: string;
-      header: string;
-      tag: string;
-      label: string;
-      art: HTMLImageElement | null;
-    },
-  ): void {
-    const x = -cfg.w / 2;
-    const y = -cfg.h / 2;
-    ctx.save();
-    ctx.translate(cfg.cx, cfg.cy);
-    ctx.rotate(cfg.tilt);
-    ctx.shadowColor = cfg.accent;
-    ctx.shadowBlur = 28;
-    if (cfg.art) {
-      ctx.drawImage(cfg.art, x, y, cfg.w, cfg.h);
+    if (close) {
+      if (b.illustration) this.image(b.illustration, 540, 1440, 1440);
+      else this.image(scene, 540 - pan * 65, 1480, 1550);
     } else {
-      this.drawPixelCard(ctx, x, y, cfg.w, cfg.h, '#1e1633', cfg.accent);
-    }
-    ctx.shadowBlur = 0;
-
-    // Top Header Badge
-    ctx.fillStyle = cfg.ribbonBg;
-    ctx.fillRect(x + 26, y + 32, cfg.w - 52, 62);
-    ctx.strokeStyle = '#ffd166';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(x + 26, y + 32, cfg.w - 52, 62);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 30px ui-monospace, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(cfg.header, 0, y + 74);
-
-    // Bottom Choice Box
-    const ry = y + cfg.h - 228;
-    ctx.fillStyle = 'rgba(14, 10, 26, 0.94)';
-    ctx.fillRect(x + 22, ry, cfg.w - 44, 200);
-    ctx.strokeStyle = cfg.accent;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(x + 22, ry, cfg.w - 44, 200);
-
-    ctx.fillStyle = cfg.accent;
-    ctx.font = '900 28px system-ui, sans-serif';
-    ctx.fillText(cfg.tag, 0, ry + 48, cfg.w - 64);
-
-    ctx.fillStyle = '#fff7ed';
-    ctx.font = '700 24px system-ui, sans-serif';
-    this.drawWrappedText(ctx, cfg.label, 0, ry + 94, cfg.w - 68, 34, true);
-    ctx.restore();
-  }
-
-  private renderReelsSubtitle(
-    ctx: CanvasRenderingContext2D,
-    width: number,
-    beat: ReelsBeat,
-    progress: number,
-  ): void {
-    const fullText = beat.subtitle ?? beat.narration;
-    // Split long narration into crisp 2-line viral subtitle chunks synced cleanly with progress!
-    const sentences = fullText
-      .split(/(?<=[.!?—])\s+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const totalChars = sentences.reduce((acc, s) => acc + s.length, 0) || 1;
-    let activeChunk = sentences[0] ?? fullText;
-    const targetChar = progress * totalChars;
-    let acc = 0;
-    for (const s of sentences) {
-      acc += s.length;
-      if (targetChar <= acc) {
-        activeChunk = s;
-        break;
+      const barn = b.location === 'lumbung';
+      const alley = b.location === 'kampung';
+      const h = barn ? 2100 : alley ? 1680 : 1520;
+      const top = alley ? -164 : final ? -192 : -30;
+      this.image(sets[b.location], 540 - pan * (barn ? 22 : 52), h + top, h);
+      if (!indoors) this.sky(t, pan, market);
+      if (barn) this.image(village, 540 - pan * 75, 1620, 2270);
+      if (market) this.image(stall, 440 - pan * 138, final ? 1065 : 1240, 1300);
+      if (b.prop === 'rice' || b.prop === 'ticket') {
+        this.image(sacks, 165 - pan * 78, ground - 15, 215);
       }
-      activeChunk = s;
+      const growth = b.location === 'sawah' ? b.growth : undefined;
+      if (growth !== undefined) drawTerrace(c, t, pan, growth);
+      if (b.effect === 'ripples') this.ripples(f.local, pan);
+      const rows = b.prop === 'crookedRows' ? lunchRows(pan) : [];
+      for (const shoot of rows) if (shoot.y <= ground) this.drawShoot(shoot, t);
+      for (const actor of b.actors) this.actor(actor, b, shot.motion, ground, pan);
+      for (const shoot of rows) if (shoot.y > ground) this.drawShoot(shoot, t);
+      if (b.location === 'sawah') {
+        if (growth !== undefined) {
+          drawPaddy(c, t, pan, growth, { planting: b.actors.some(a => a.pose === plantingSpot.pose), harvestX: b.harvestX });
+        } else if (b.prop !== 'crookedRows') {
+          this.rice(t, pan, Number(Boolean(b.actors[0]?.pose.includes('harvest'))), !!b.daylight);
+        }
+      }
+      if (b.prop === 'seedlings') this.seedlings(plantingRoot - pan * stageGrid.pan, ground, t);
+      if (b.lunch) this.image(lunch, b.lunch - pan * 101, ground + 29, 147);
+      if (b.prop === 'straw') this.image(hay, 895 - pan * 133, ground + 35, 292);
+      if (b.prop === 'book') this.ledger(pan, f.progress);
+      if (b.prop === 'ticket') {
+        c.save();
+        c.translate(514 - pan * 102, ground - (b.mode === 'hook' ? 193 : 146) - ease(f.local / 0.45) * 40);
+        c.rotate(-0.14);
+        this.image(ticket, 0, 0, 145 + p * 12);
+        c.restore();
+      }
     }
+    const guideTransform = this.showGrid && !close ? c.getTransform() : undefined;
+    c.restore();
 
-    const boxX = 52;
-    const boxY = 1288;
-    const boxW = width - 104;
-    const boxH = 264;
-
-    this.drawPixelCard(ctx, boxX, boxY, boxW, boxH, 'rgba(15, 10, 26, 0.90)', '#ffd166', '#2e1d44', '#ffd166');
-
-    ctx.fillStyle = '#ffd166';
-    ctx.font = '800 20px ui-monospace, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('NARATOR', width / 2, boxY + 42);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 34px system-ui, sans-serif';
-    this.drawWrappedText(ctx, activeChunk, width / 2, boxY + 96, boxW - 76, 48, true);
+    if (b.daylight && !close && !indoors) {
+      const colors = {
+        morning: ['#86cdfb', '#ffe2a7', '#95c8fc12'],
+        noon: ['#64bdf2', '#d5f2ff', '#ffdf6a0d'],
+        evening: ['#955396', '#ff9555', '#bd482c38'],
+      };
+      const [sky, glow, tint] = colors[b.daylight];
+      const light = c.createLinearGradient(0, 0, 0, 720);
+      light.addColorStop(0, sky);
+      light.addColorStop(0.46, sky + '99');
+      light.addColorStop(0.64, glow + '78');
+      light.addColorStop(1, tint);
+      c.fillStyle = light;
+      c.fillRect(0, 0, 1080, 1920);
+      const previous = this.episode.beats[f.beatIndex - 1];
+      const next = this.episode.beats[f.beatIndex + 1];
+      const flash = b.weeks ? shot.flash : previous?.weeks ? 0.94 * (1 - ease(f.local / 0.18))
+        : next?.weeks ? 0.94 * (1 - ease((f.duration - f.local) / 0.18)) : 0;
+      if (flash > 0) {
+        c.save();
+        c.globalAlpha = flash;
+        c.fillStyle = '#ffedbc';
+        c.fillRect(0, 0, 1080, 1920);
+        c.restore();
+      } else if (!b.weeks && previous && !previous.weeks && (previous.illustration || previous.daylight !== b.daylight) && f.local < 0.85) {
+        c.save();
+        c.globalAlpha = 0.68 * (1 - ease(f.local / 0.85));
+        c.fillStyle = glow;
+        c.fillRect(0, 0, 1080, 1920);
+        c.restore();
+      }
+    }
+    this.fade(b.illustration ? 1220 : 1000, final ? 1320 : 1430, market ? '#241325' : '#21162c');
+    c.save();
+    c.globalAlpha = 0.66;
+    if (market) {
+      this.image(sacks, 70 - pan * 192, 2075, 714);
+      this.image(sacks, 1070 - pan * 175, 1970, 571, true);
+    } else if (!indoors) {
+      this.image(foreground, 540 - pan * 165, 1975, 621);
+      this.image(fronds, 510 - pan * 245 + 23 * Math.sin(t * 1.3), 1845, 562);
+      this.grass(t, pan);
+    }
+    c.restore();
+    this.fade(b.illustration ? 1250 : 1070, b.illustration ? 1380 : 1280, '#100e20', 0.51);
+    this.fade(1680, 1920, '#100e20', 0.7);
+    this.fade(b.mode === 'hook' || final ? 790 : 635, 0, '#191127');
+    this.dust(t, pan, b.location === 'senja');
+    if (b.effect === 'memory') {
+      // Desaturate the composited scene, leaving captions and progress in full colour.
+      c.save();
+      c.globalCompositeOperation = 'saturation';
+      c.globalAlpha = memoryWeight(f);
+      c.fillStyle = '#808080';
+      c.fillRect(0, 0, 1080, 1920);
+      c.restore();
+    }
+    if (guideTransform) {
+      c.save();
+      c.setTransform(guideTransform);
+      this.guides(b, shot.motion, ground, pan);
+      c.restore();
+    }
+    this.titles(b, f);
   }
 
-  private drawLeaves(ctx: CanvasRenderingContext2D, ox: number, oy: number, w: number, h: number): void {
-    for (const leaf of this.leaves) {
-      const lx = ox + ((leaf.x % w) + w) % w;
-      const ly = oy + ((leaf.y % h) + h) % h;
-      ctx.save();
-      ctx.translate(lx, ly);
-      ctx.rotate(leaf.rot);
-      ctx.fillStyle = leaf.color;
-      ctx.globalAlpha = 0.72;
-      ctx.fillRect(-leaf.size / 2, -leaf.size / 4, leaf.size, leaf.size * 0.55);
-      ctx.restore();
+  private guides(b: ReelsBeat, f: Frame, ground: number, pan: number) {
+    const c = this.ctx;
+    c.fillStyle = '#77fff8';
+    c.fillRect(-100, ground - 1, 1280, 3);
+    for (let i = -10; i <= 120; i++) {
+      const x = i * stageGrid.step - pan * stageGrid.pan;
+      c.fillRect(x, ground - (i % 10 ? 5 : 24), 2, i % 10 ? 10 : 48);
+    }
+    c.fillStyle = '#ff6eac';
+    for (const actor of b.actors) {
+      const { x, y } = stagePoint(actor, b.actors, f, ground, pan);
+      c.fillRect(x - 7, y - 7, 14, 14);
     }
   }
 
-  private drawPixelCard(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    bgColor: string,
-    borderColor: string,
-    innerColor = '#3c2a56',
-    cornerColor = '#ffd166',
-  ): void {
-    ctx.fillStyle = '#0d0816';
-    ctx.fillRect(x - 5, y - 5, w + 10, h + 10);
-    ctx.fillStyle = borderColor;
-    ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
-    ctx.fillStyle = innerColor;
-    ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
-    ctx.fillStyle = bgColor;
-    ctx.fillRect(x + 7, y + 7, w - 14, h - 14);
-
-    const cs = 9;
-    ctx.fillStyle = cornerColor;
-    ctx.fillRect(x + 3, y + 3, cs, cs);
-    ctx.fillRect(x + w - cs - 3, y + 3, cs, cs);
-    ctx.fillRect(x + 3, y + h - cs - 3, cs, cs);
-    ctx.fillRect(x + w - cs - 3, y + h - cs - 3, cs, cs);
+  private rice(t: number, pan: number, growth: number, wide: boolean) {
+    const ripe = growth > 0.72;
+    const c = this.ctx;
+    // Separate rows flank the actor. The nearest row moves fastest with the camera.
+    for (let row = 0; row < 2; row++) {
+      for (let i = 0; i < 20; i++) {
+        const world = i * 75 - 165;
+        if (world > (wide ? 60 : 245) && world < (wide ? 970 : 799)) continue;
+        const x = world - pan * (row ? 154 : 111);
+        const y = 1032 + row * 98 + Math.sin(i * 37) * 14;
+        const height = (66 + growth * 88) * (1 + row * 0.33 + Math.sin(i) * 0.17);
+        c.fillStyle = '#50372466';
+        c.fillRect(x - 18, y, 53, 8);
+        for (let stalk = -2; stalk <= 2; stalk++) {
+          const wind = 0.13 * Math.sin(t * 2 - i * 0.5 + row);
+          c.fillStyle = ripe ? '#929030' : '#628725';
+          for (let j = 0; j <= 14; j++) {
+            const u = j / 14;
+            const dx = height * u * u * (wind + stalk * 0.17);
+            const dy = height * (u - 0.05 * Math.abs(stalk) * u);
+            if (j === 10) c.fillStyle = ripe ? '#f6c444' : '#adc83b';
+            c.fillRect(Math.round(x + dx), Math.round(y - dy), j > 10 && ripe ? 11 : 6, Math.ceil(height / 14) + 2);
+          }
+        }
+      }
+    }
   }
 
-  private drawWrappedText(
-    ctx: CanvasRenderingContext2D,
-    text: string,
-    x: number,
-    y: number,
-    maxWidth: number,
-    lineHeight: number,
-    centered = false,
-  ): void {
-    const words = text.split(' ');
-    let line = '';
-    let curY = y;
-    ctx.textAlign = centered ? 'center' : 'left';
-    for (const word of words) {
-      const test = line ? `${line} ${word}` : word;
-      if (ctx.measureText(test).width > maxWidth && line) {
-        ctx.fillText(line, x, curY);
-        line = word;
-        curY += lineHeight;
+  private ledger(pan: number, progress: number) {
+    const c = this.ctx;
+    const x = 513 - pan * 96;
+    const open = ease((progress - 0.19) / 0.19);
+    if (!open) {
+      this.image(book, x, 990, 202);
+      return;
+    }
+    c.save();
+    c.translate(x, 893);
+    c.rotate(-0.08);
+    c.scale(0.55 + open * 0.37, 0.92);
+    c.fillStyle = '#35182a';
+    c.fillRect(-157, -112, 314, 237);
+    c.fillStyle = '#733829';
+    c.fillRect(-151, -108, 302, 226);
+    c.fillStyle = '#bf8451';
+    c.fillRect(-145, -94, 288, 207);
+    for (const left of [-142, 4]) {
+      c.fillStyle = '#ffe6ac';
+      c.fillRect(left, -100, 138, 206);
+      c.fillStyle = '#dab477';
+      c.fillRect(left + (left < 0 ? 127 : 0), -100, 10, 206);
+      c.fillStyle = '#825333';
+      c.fillRect(left + 17, -81, 55, 8);
+      if (left < 0) {
+        for (let i = 0; i < 8; i++) {
+          c.fillRect(left + 13, -59 + i * 19, 44 + (i * 17 % 28), 4);
+          c.fillRect(left + 94, -59 + i * 19, 23, 4);
+        }
       } else {
-        line = test;
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) {
+          c.fillStyle = ['#cd9b5f', '#87914b', '#b7ac5b'][(i + j * 2) % 3];
+          c.fillRect(21 + i * 35, -60 + j * 33, 31, 28);
+        }
+        c.fillStyle = '#825333';
+        c.fillRect(21, 82, 77, 4);
       }
     }
-    if (line) ctx.fillText(line, x, curY);
+    c.strokeStyle = '#b83025';
+    c.lineWidth = 9;
+    c.beginPath();
+    c.ellipse(72, 17, 40, 33, -0.18, -1, 6.65 * ease((progress - 0.4) / 0.33) - 1);
+    c.stroke();
+    c.restore();
+  }
+
+  private ripples(local: number, pan: number) {
+    const c = this.ctx;
+    c.save();
+    c.lineWidth = 3;
+    c.strokeStyle = '#fff5c2';
+    for (let i = 0; i < 5; i++) {
+      const x = 650 + i * 74 - pan * 52;
+      const y = 963 + Math.cos(i * 4) * 47;
+      const cycle = (local * 0.58 + i * 0.38) % 1;
+      c.globalAlpha = 0.84 * Math.sin(Math.PI * cycle);
+      c.beginPath();
+      c.ellipse(x, y, 9 + cycle * 62, 2 + cycle * 9, 0, 0, Math.PI * 2);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  private sky(t: number, pan: number, market: boolean) {
+    const c = this.ctx;
+    c.save();
+    c.fillStyle = '#fff8d320';
+    // Different wind speeds keep the horizon moving on long lines.
+    for (let i = 0; i < 5; i++) {
+      const x = ((i * 379 + t * 17) % 1570) - 315 - pan * 20;
+      const y = 96 + (i * 59) % 195;
+      c.fillRect(x, y, 218, 6);
+      c.fillRect(x + 75, y - 7, 106, 7);
+    }
+    if (!market) {
+      c.strokeStyle = '#44324eb9';
+      c.lineWidth = 4;
+      for (let i = 0; i < 4; i++) {
+        const x = (t * 63 % 1480) - 220 + i * 47 - pan * 38;
+        const y = 278 + 38 * Math.sin(t * 0.68 + i) + 8 * i;
+        const dy = 7 * Math.sin(t * 5 + i);
+        c.beginPath();
+        c.moveTo(x - 12, y - dy);
+        c.lineTo(x, y);
+        c.lineTo(x + 12, y - dy);
+        c.stroke();
+      }
+    }
+    c.restore();
+  }
+
+  private grass(t: number, pan: number) {
+    const c = this.ctx;
+    c.save();
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = (side < 0 ? -60 : 1140) + side * (i * 13 - 65) - pan * 124;
+        const sway = 32 * Math.sin(t * 1.25 + i * 0.45);
+        const length = 265 + (i * 237 % 380);
+        c.fillStyle = i % 2 ? '#75572d' : '#b6823a';
+        for (let j = 0; j < 54; j++) {
+          const u = j / 53;
+          const bx = x + (sway - side * (100 + i * 9)) * u * u;
+          const by = 1700 - length * u * (1.52 - 0.57 * u);
+          c.fillRect(Math.round(bx), Math.round(by), 7, 21);
+          if (j > 42) c.fillRect(Math.round(bx) - (j % 2 ? 9 : 0), Math.round(by), 15, 15);
+        }
+      }
+    }
+    c.restore();
+  }
+
+  private dust(t: number, pan: number, glow: boolean) {
+    const c = this.ctx;
+    c.save();
+    for (let i = 0; i < 68; i++) {
+      const z = (i % 4 + 1) / 4;
+      const x = ((i * 547 + 37 * z * t) % 1540) - 230 - pan * z * 232;
+      const y = 1910 - (i * 281 + t * z * 66) % 1870 + 16 * Math.sin(i + t);
+      const size = 2 + 6 * z;
+      c.globalAlpha = (0.5 + 0.38 * Math.sin(i + t * 2)) * z;
+      c.fillStyle = glow ? '#ffed81' : '#ffdfa7';
+      if (glow) {
+        c.shadowColor = '#ffab28';
+        c.shadowBlur = 19;
+      }
+      c.fillRect(Math.round(x), Math.round(y), size, size);
+    }
+    c.restore();
+  }
+
+  private actor(a: ReelsActorSpec, b: ReelsBeat, f: Frame, ground: number, pan: number) {
+    const c = this.ctx;
+    const cat = a.who === 'oyen';
+    const { file, frame, x, y, entry } = stagePoint(a, b.actors, f, ground, pan);
+    const talking = b.speaker === a.who && f.speech > 0 && f.speech < 1;
+    const sheet = this.images[file];
+    const rect = frame === undefined ? undefined : spriteRect(file, frame, sheet.naturalWidth, sheet.naturalHeight);
+    const scale = spriteScale(a, file, sheet.naturalHeight);
+    const base = scale * (rect?.h ?? sheet.naturalHeight);
+    const breath = Math.sin(f.elapsed * 2.4 + a.x) * 2;
+    c.save();
+    if (a.who === 'bapak' && b.effect === 'memory') c.globalAlpha = memoryWeight(f);
+    c.fillStyle = '#29152f66';
+    c.beginPath();
+    c.ellipse(x, y - 4, base * (cat ? 0.4 : 0.26), base * 0.041, 0, 0, Math.PI * 2);
+    if (!a.lap) c.fill();
+    if (talking) {
+      c.shadowColor = '#ffce73';
+      c.shadowBlur = 17;
+    }
+    c.translate(x, y);
+    if (talking) c.rotate(0.009 * Math.sin(f.local * 7));
+    if (rect) {
+      const r = rect;
+      const left = entry < 1 ? a.stride?.left ?? a.left : a.left;
+      if (left) c.scale(-1, 1);
+      c.drawImage(sheet, r.sx, r.sy, r.w, r.h, -r.pivot * scale, -r.floor * scale - breath, r.w * scale, r.h * scale + breath);
+    } else {
+      const height = base * (b.cliffhanger ? 0.9 : 1) + breath + (talking ? 5 * Math.sin(f.local * 12) : 0);
+      this.image(file, 0, soleInset(file) * height / sheet.naturalHeight, height, a.left);
+    }
+    c.restore();
+    if (file === plantingSpot.pose && frame !== undefined) {
+      this.seedlings(x + (plantingRoot - plantingSpot.x), y, f.elapsed, frame);
+    }
+  }
+
+  private drawShoot({ x, y, scale, phase }: ReturnType<typeof lunchRows>[number], t: number) {
+    this.sprout(x, y, scale, 0.06 * Math.sin(t * 1.7 + phase) + Math.sin(phase) * 0.09);
+  }
+
+  // Reuse the isolated seedling from the last planting pose, pivoted at its root.
+  private sprout(x: number, y: number, scale: number, lean = 0) {
+    const c = this.ctx;
+    c.save();
+    c.translate(x, y);
+    c.rotate(lean);
+    c.scale(scale, scale);
+    c.drawImage(this.images[plantingSpot.pose], 1430, 830, 92, 120, -42, -116, 92, 120);
+    c.restore();
+  }
+
+  private seedlings(x: number, y: number, time: number, frame?: number) {
+    const c = this.ctx;
+    c.save();
+    // Two neighbours stay planted when Joko pulls the middle seedling back out.
+    for (const dx of seedOffsets) {
+      const cx = Math.round(x + dx);
+      const cy = Math.round(y + dx * 0.12);
+      if (dx === 0 && frame === undefined) {
+        this.sprout(cx, cy, spriteScale(plantingSpot, plantingSpot.pose, 0));
+        continue;
+      }
+      if (dx !== 0) {
+        for (let i = 0; i < 15; i++) {
+          const sway = i * Math.sin(time * 2 + dx) * 0.22;
+          for (const side of [-1, 0, 1]) {
+            c.fillStyle = side === 0 ? '#bad739' : '#73992b';
+            c.fillRect(cx + Math.round(sway + side * i * i * 0.1), cy - i * (side ? 4 : 5), 5, 6);
+          }
+        }
+      }
+      if (dx === 0 && frame !== undefined && (frame < 3 || frame > 5)) continue;
+      const pulse = (time * 1.45 + dx) % 1;
+      c.strokeStyle = '#ffefaf';
+      c.globalAlpha = dx ? 0.22 : 0.75 * (1 - pulse);
+      c.lineWidth = 2;
+      c.beginPath();
+      c.ellipse(cx, cy, dx ? 26 : 14 + 37 * pulse, dx ? 4 : 3 + 6 * pulse, 0, 0, Math.PI * 2);
+      c.stroke();
+      c.globalAlpha = 1;
+    }
+    c.restore();
+  }
+
+  private text(str: string, x: number, y: number, size: number, color = white, width = 930) {
+    const c = this.ctx;
+    c.font = '900 ' + size + 'px Arial, sans-serif';
+    c.fillStyle = color;
+    c.fillText(str, x, y, width);
+  }
+
+  private titles(b: ReelsBeat, f: Frame) {
+    const c = this.ctx;
+    c.save();
+    c.shadowColor = '#110919dc';
+    c.shadowBlur = 14;
+    c.shadowOffsetY = 4;
+    c.textAlign = 'center';
+    if (b.mode === 'hook') {
+      this.text(this.episode.seriesTitle, 522, 310, 35, gold);
+      this.text('Sudah bayar.', 522, 388, 79);
+      this.text('Kenapa masih diusir?', 522, 459, 73, gold);
+      this.text('EPISODE 0' + this.episode.partNumber, 495, 1212, 34, gold);
+      this.text(this.episode.episodeTitle, 495, 1292, 65, white, 819);
+    } else if (b.cliffhanger) {
+      const { leftLabel, rightLabel, ctaLine } = b.cliffhanger;
+      this.text(this.episode.seriesTitle, 512, 316, 36, gold);
+      this.text(this.episode.silent ? b.narration : 'Kalau kamu jadi Joko…', 512, 386, this.episode.silent ? 48 : 65);
+      this.fade(780, 1075, '#171126', 0.68);
+      c.textAlign = 'left';
+      [leftLabel, rightLabel].forEach((label, i) => {
+        const y = 933 + i * 151;
+        c.save();
+        c.translate(0, 38 * (1 - ease((f.local - i * 0.1) / 0.36)));
+        c.fillStyle = i ? '#194149' : '#613047';
+        c.strokeStyle = gold;
+        c.lineWidth = 4;
+        c.fillRect(80, y, 824, 122);
+        c.strokeRect(80, y, 824, 122);
+        c.fillStyle = gold;
+        c.fillRect(80, y, 107, 122);
+        c.shadowBlur = c.shadowOffsetY = 0;
+        this.text(String(i + 1), 115, y + 83, 62, '#221628');
+        this.text(label, 219, y + 77, 49, white, 659);
+        c.restore();
+      });
+      c.textAlign = 'center';
+      this.text(ctaLine, 490, 1310, 54, gold, 825);
+    } else {
+      const labelY = b.illustration ? 200 : 329;
+      this.text(b.sceneLabel.toUpperCase(), 525, labelY, 36, white, 850);
+      c.fillStyle = gold;
+      c.fillRect(452, labelY + 28, 146, 4);
+      c.fillRect(452, labelY + 28, 146 * f.progress, 10);
+      this.caption(b, f);
+    }
+    c.restore();
+  }
+
+  private caption(b: ReelsBeat, f: Frame) {
+    const c = this.ctx;
+    const speaker = b.speaker;
+    if (speaker) {
+      this.text(names[speaker].toUpperCase(), 490, 1163, 37, gold);
+    }
+    c.font = '900 54px Arial, sans-serif';
+    const pages = b.captions;
+    let page = 0;
+    let offset = f.speech * b.narration.length;
+    while (page < pages.length - 1 && offset > pages[page].length) {
+      offset -= pages[page].length + 1;
+      page++;
+    }
+    const words = pages[f.page ?? page].split(' ');
+    let lines = [pages[f.page ?? page]];
+    if (c.measureText(lines[0]).width > 830) {
+      let best = Infinity;
+      for (let i = 1; i < words.length; i++) {
+        const pair = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
+        const width = Math.max(...pair.map(s => c.measureText(s).width));
+        if (width < best) {
+          best = width;
+          lines = pair;
+        }
+      }
+    }
+    lines.forEach((line, i) => this.text(line, this.episode.silent ? 527 : 490, (b.illustration ? 1390 : 1242) + i * 65, 54, white, 835));
   }
 }

@@ -1,3 +1,4 @@
+import { backgroundFor, heroFile, MARKET_ATTACK, npcFile, portraitFor, V5_FILES } from './storyAssets';
 import { STAT_KEYS } from '../story/impact';
 import { ENDINGS } from '../story/endings';
 import { SoundEngine, type BgmTrack } from '../audio/SoundEngine';
@@ -98,9 +99,9 @@ const CUTSCENE_FILES: Record<CutsceneId, string> = {
   cs04_nikah_laras: 'cs04-nikah-laras.jpg',
   cs05_hadiah_dika: 'cs05-hadiah-dika.jpg',
   cs06_deal_hendra: 'cs06-deal-hendra.jpg',
-  cs07_tragedi_laras: 'cs07-tragedi-laras.jpg',
+  cs07_tragedi_laras: 'v5/cs07-tragedi-laras.jpg',
   cs07b_laras_selamat: 'cs07b-laras-selamat.jpg',
-  cs08_joko_bangkit: 'cs08-joko-bangkit.jpg',
+  cs08_joko_bangkit: 'v5/cs08-joko-bangkit.jpg',
   cs08b_sumpah_rakyat: 'cs08b-sumpah-revisi.jpg',
   cs09_skandal_kpk: 'cs09-skandal-kpk.jpg',
   cs10_debat_nasional: 'cs10-debat-nasional.jpg',
@@ -118,9 +119,14 @@ const CUTSCENE_FILES: Record<CutsceneId, string> = {
   cs22_netizen: 'cs22-netizen.jpg',
   cs23_ratih: 'cs23-ratih.jpg',
   cs24_debat: 'cs24-debat.jpg',
+  cs25_rapat_kios: 'v5/cs25-rapat-kios.jpg',
+  cs26_keluarga_saksi: 'v5/cs26-keluarga-saksi.jpg',
+  cs27_dua_tawaran: 'v5/cs27-dua-tawaran.jpg',
+  cs15b_buku_kas: 'v5/cs15b-buku-kas.jpg',
 };
 
 const FULL_FRAME_CUTSCENES = new Set<CutsceneId>([
+  'cs05_hadiah_dika', 'cs07_tragedi_laras', 'cs08_joko_bangkit', 'cs13_demo_mahasiswa', 'cs15b_buku_kas',
   'cs03b_luka_joko',
   'cs07b_laras_selamat',
   'cs08b_sumpah_rakyat',
@@ -499,13 +505,19 @@ export class GameEngine {
     manifest.coverTitle = '/assets/hd-pixel/cover-title.jpg';
     for (const { number: i } of ENDINGS) {
       const num = String(i).padStart(2, '0');
-      // Losing the cooperative mandate happens in the village, before the presidency.
-      const art = i === 25 ? '24' : num;
-      manifest[`ending-${num}`] = `/assets/hd-pixel/ending-${art}.jpg`;
+      const version = [3, 7, 13, 22, 25, 26].includes(i) ? 'v5/' : '';
+      manifest[`ending-${num}`] = `/assets/hd-pixel/${version}ending-${num}.jpg`;
+    }
+
+    const mapped = new Set(Object.values(manifest));
+    for (const file of V5_FILES) {
+      const src = '/assets/hd-pixel/v5/' + file;
+      if (!mapped.has(src)) manifest[file] = src;
     }
 
     for (const [key, src] of Object.entries(manifest)) {
       const img = new Image();
+      if (src.includes('/v5/')) img.fetchPriority = 'low';
       img.src = src;
       this.images[key] = img;
     }
@@ -524,6 +536,8 @@ export class GameEngine {
       career = pose === 'diplomacy' ? 'pengusaha' : state.flags.bupatiElected ? 'pejabat' : 'pengusaha';
     }
     if (career === 'pejabat' && this.stageLocation === 'ruang_sidang_dpr') career = 'pengusaha';
+    const variant = heroFile(career, pose, state.section, this.story.currentCard.id, state.history.includes(MARKET_ATTACK));
+    if (variant) return this.getReadyImage(variant);
     if (career === 'petani' && pose === 'idle' && this.story.currentDialogueBeat?.speakerId === 'joko') {
       const talk = this.getReadyImage('joko-petani-talk');
       if (talk) return talk;
@@ -595,6 +609,8 @@ export class GameEngine {
   }
 
   private getLocationBg(loc: LocationId): HTMLImageElement | null {
+    const bg = backgroundFor(loc, this.story.state.section, this.story.currentCard.id);
+    if (bg) return this.getReadyImage(bg.file);
     const direct = this.getReadyImage(`bg-${loc}`);
     if (direct) return direct;
     const fb = LOCATION_BG_FALLBACKS[loc];
@@ -769,7 +785,10 @@ export class GameEngine {
 
     if (this.poseTimer > 0) {
       this.poseTimer -= dt;
-      if (this.poseTimer <= 0) this.heroPose = 'idle';
+      if (this.poseTimer <= 0) {
+        const beatPose = this.story.currentDialogueBeat?.heroPose;
+        this.heroPose = beatPose && beatPose !== 'walk' ? beatPose : 'idle';
+      }
     }
 
     const dx = this.heroTargetX - this.heroX;
@@ -1071,10 +1090,15 @@ export class GameEngine {
       }
       actors.push({ spriteId: expr, npcId: activeSpeaker, x: 745, depth: 'front', facing: 'left', bobOffset: 0.7, enterFrom: 'right' });
     }
-    if (loc === 'kampung_tetangga' && activeSpeaker !== 'darmi' && activeSpeaker !== 'laras') {
+    if (loc === 'kampung_tetangga' && this.story.state.section === 2 && activeSpeaker !== 'darmi' && activeSpeaker !== 'laras') {
       actors.push({ spriteId: 'warga_1', x: 885, depth: 'back', facing: 'left', bobOffset: 1.9 });
     }
     return actors;
+  }
+
+  private get stageLabel(): string {
+    return backgroundFor(this.stageLocation, this.story.state.section, this.story.currentCard.id)?.label
+      ?? LOCATION_LABELS[this.stageLocation];
   }
 
   private get stageLocation(): LocationId {
@@ -1090,7 +1114,7 @@ export class GameEngine {
     const field = loc === 'sawah_garap' || loc === 'sawah_senja';
     const remote = loc === 'dunia_maya';
     const stage = this.story.currentDialogueBeat?.stage;
-    const illustration = stage?.illustration ? this.getReadyImage(`cs-${stage.illustration}`) : null;
+    const illustration = stage?.illustration ? this.getCutsceneImage(stage.illustration) : null;
     const px = this.parallaxX + (field ? Math.sin(this.elapsed * 0.35) * 0.19 : 0);
 
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
@@ -1183,9 +1207,7 @@ export class GameEngine {
       const sacks = this.getActorSprite('karung_beras');
       if (sacks) ctx.drawImage(sacks, 138 - px * 50, 770, 134, 134 * sacks.naturalHeight / sacks.naturalWidth);
     }
-    if (loc === 'sekolah_desa' && this.story.currentCard.id === 'act2_s10_dika_sekolah') {
-      this.drawOldBicycle(ctx, 532 - px * 50, 915);
-    }
+    if (!illustration && !remote) this.drawStoryProps(ctx, loc, px);
 
     const sprite = remote || illustration || stage?.showHero === false ? null : this.getHeroSprite(this.heroPose);
     const heroDrawX = Math.max(STAGE_X + 120, Math.min(STAGE_X + STAGE_W - 140, this.heroX - 45 - px * 65));
@@ -1210,7 +1232,7 @@ export class GameEngine {
       ctx.fill();
       const aspect = sprite.naturalWidth / sprite.naturalHeight;
       const workingLow = this.heroPose === 'plant' || this.heroPose === 'harvest';
-      const targetH = isFallen || workingLow ? Math.min(205, 245 / aspect) : 275;
+      const targetH = isFallen || workingLow || this.story.currentCard.id === 'duka_laras' ? Math.min(205, 245 / aspect) : 275;
       const targetW = aspect * targetH;
       const stretchX = 1 + Math.sin(this.elapsed * 6) * 0.012;
       const stretchY = 1 / stretchX;
@@ -1232,7 +1254,15 @@ export class GameEngine {
       this.drawStrawPile(ctx, 955 - px * 63, GROUND_Y.front);
     }
 
-    this.renderTimeOfDayTint(ctx, STAGE_W, STAGE_H, stage?.timeOfDay ?? this.story.state.timeOfDay, STAGE_X, STAGE_Y);
+    const time = stage?.timeOfDay ?? this.story.state.timeOfDay;
+    // V5 backgrounds already include the time of day. Keep rain but avoid a second dark pass.
+    const prelit = Boolean(backgroundFor(loc, this.story.state.section, this.story.currentCard.id));
+    if (!prelit || time === 'hujan') {
+      ctx.save();
+      if (prelit) ctx.globalAlpha = 0.65;
+      this.renderTimeOfDayTint(ctx, STAGE_W, STAGE_H, time, STAGE_X, STAGE_Y);
+      ctx.restore();
+    }
 
     if (field) {
       const near = this.getReadyImage('layerFarmForeground');
@@ -1263,7 +1293,7 @@ export class GameEngine {
     }
 
     const isRural = loc === 'solo_sawah' || loc === 'kampung_tetangga';
-    if (isRural && fgOverlay?.complete && fgOverlay.naturalWidth > 0) {
+    if (isRural && !prelit && !illustration && fgOverlay?.complete && fgOverlay.naturalWidth > 0) {
       const fgW = STAGE_W * 1.24;
       const fgH = (fgOverlay.naturalHeight / fgOverlay.naturalWidth) * fgW;
       const fgX = STAGE_X + (STAGE_W - fgW) * 0.5 - px * 110;
@@ -1271,7 +1301,8 @@ export class GameEngine {
       ctx.drawImage(fgOverlay, fgX, fgY, fgW, fgH);
     }
 
-    for (const leaf of this.leaves) {
+    const outdoors = !illustration && !remote && (isRural || field || loc === 'alun_alun_demo' || loc === 'sekolah_desa' || loc === 'pasar_solo');
+    for (const leaf of outdoors ? this.leaves : []) {
       const lx = STAGE_X + (((leaf.x - px * 90 * leaf.depth) % STAGE_W) + STAGE_W) % STAGE_W;
       const ly = STAGE_Y + (leaf.y % STAGE_H);
       ctx.save();
@@ -1304,7 +1335,11 @@ export class GameEngine {
     if (!this.actorEntrances.has(key)) this.actorEntrances.set(key, this.elapsed);
     const progress = actor.enterFrom ? Math.min(1, (this.elapsed - (this.actorEntrances.get(key) ?? this.elapsed)) / 1.4) : 1;
     const walking = progress < 1;
-    const img = (walking ? this.getReadyImage(`npc-${key}-walk`) : null) ?? this.getActorSprite(actor.spriteId);
+    const state = this.story.state;
+    const variant = npcFile(actor.spriteId, state.section, this.story.currentCard.id, state.history);
+    const walk = walking && actor.spriteId !== 'jago_attack' && variant !== 'npc-sura-terluka.png' && variant !== 'npc-darmi-rekaman.png'
+      ? this.getReadyImage(`npc-${key}-walk.png`) ?? this.getReadyImage(`npc-${key}-walk`) : null;
+    const img = walk ?? (variant ? this.getReadyImage(variant) : null) ?? this.getActorSprite(actor.spriteId);
     if (!img) return;
     const parallaxFactor = actor.depth === 'back' ? 35 : actor.depth === 'mid' ? 50 : 65;
     const entryX = actor.enterFrom === 'left' ? STAGE_X - 100 : STAGE_X + STAGE_W + 100;
@@ -1360,6 +1395,32 @@ export class GameEngine {
         ctx.fillStyle = offset % 2 === 0 ? '#e3bc76' : '#704923';
         ctx.fillRect(x + left + offset, y + top + (offset % 7) + 2, 10, 2);
       }
+    }
+  }
+
+  private drawStoryProps(ctx: CanvasRenderingContext2D, loc: LocationId, px: number): void {
+    const { section, history } = this.story.state;
+    const x = 520 - px * 50;
+    if (loc === 'sekolah_desa' && (section === 10 || section === 14)) {
+      const gifted = history.includes('act3_s14_dika_sepeda_panggung:left');
+      const bike = this.getReadyImage(gifted ? 'prop-sepeda-baru.png' : 'prop-sepeda-rantai.png');
+      if (bike) {
+        const h = 188 * bike.naturalHeight / bike.naturalWidth;
+        ctx.drawImage(bike, x - 94, 915 - h, 188, h);
+      } else if (!gifted) this.drawOldBicycle(ctx, x, 915);
+    }
+    if (loc === 'pasar_solo' && section === 4 && this.heroPose === 'fallen') {
+      const ticket = this.getReadyImage('prop-karcis-timbang.png');
+      if (ticket) ctx.drawImage(ticket, x - 35, 889, 55, 37);
+    }
+    if (loc === 'solo_sawah' && section === 24) {
+      const mic = this.getReadyImage('prop-mikrofon.png');
+      if (!mic) return;
+      ctx.save();
+      ctx.translate(x, 924);
+      ctx.rotate(-1.25);
+      ctx.drawImage(mic, -34, -72, 68, 72);
+      ctx.restore();
     }
   }
 
@@ -1419,7 +1480,7 @@ export class GameEngine {
     ctx.fillStyle = '#fff7ed';
     ctx.font = '800 22px ui-monospace, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(LOCATION_LABELS[this.stageLocation], pad + 38, boxY + 2, tabW - 36);
+    ctx.fillText(this.stageLabel, pad + 38, boxY + 2, tabW - 36);
 
     ctx.fillStyle = beat.isWhisper ? '#f3e8ff' : '#fff7ed';
     ctx.font = beat.isWhisper ? 'italic 600 31px system-ui, sans-serif' : '600 32px system-ui, sans-serif';
@@ -1466,7 +1527,7 @@ export class GameEngine {
     ctx.fillStyle = '#a7f3d0';
     ctx.textAlign = 'right';
     ctx.fillText(
-      `${LOCATION_LABELS[this.stageLocation]} • END ${this.story.getActiveUnlockCount()}/${this.story.getTotalEndingCount()}`,
+      `${this.stageLabel} • END ${this.story.getActiveUnlockCount()}/${this.story.getTotalEndingCount()}`,
       width - pad - 24,
       150,
     );
@@ -1960,6 +2021,9 @@ export class GameEngine {
   }
 
   private getCutsceneImage(id: CutsceneId): HTMLImageElement | null {
+    const { career, history } = this.story.state;
+    const variant = portraitFor(id, career, history.includes(MARKET_ATTACK));
+    if (variant) return this.getReadyImage(variant);
     const direct = this.getReadyImage(`cs-${id}`);
     if (direct) return direct;
     const fallbacks: Partial<Record<CutsceneId, CutsceneId>> = {

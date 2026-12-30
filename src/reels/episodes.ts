@@ -1,383 +1,144 @@
+import { pematang } from './pematang';
 import type { BgmTrack } from '../audio/SoundEngine';
+import { STORY_DECK } from '../story/deck';
+import { ACT1_DIALOGUES } from '../story/dialogues/act1';
 
-export type ReelsVisualMode = 'title' | 'stage' | 'spotlight' | 'cutscene' | 'cliffhanger';
-
-export type ReelsVoiceMood =
-  | 'misterius'
-  | 'hangat'
-  | 'lucu'
-  | 'romantis'
-  | 'sedih'
-  | 'tegang'
-  | 'marah'
-  | 'epik';
+export type Location = 'sawah' | 'lumbung' | 'dalam_lumbung' | 'kampung' | 'senja' | 'pasar' | 'jemuran';
+export type Actor = 'bapak' | 'joko' | 'karto' | 'oyen' | 'darmi' | 'laras' | 'sura';
+export type Mood = 'misterius' | 'hangat' | 'lucu' | 'romantis' | 'sedih' | 'tegang' | 'epik';
 
 export interface ReelsActorSpec {
-  /** Filename inside /assets/hd-pixel/ (e.g. 'joko-petani-plant.png') */
-  asset: string;
-  /** X position on 1080-wide canvas */
+  who: Actor;
+  pose: string;
   x: number;
-  depth: 'back' | 'mid' | 'front';
-  facing?: 'left' | 'right';
-  scale?: number;
-  bobStyle?: 'idle' | 'talk' | 'cheer' | 'tense';
-  /** Show the TikTok-style animated sound-wave bubble above this character's head */
-  speaking?: boolean;
-  /** Optional [startProgress, endProgress] window (0..1) within the beat when speaking indicator appears */
-  speakingWindow?: [number, number];
-  /** Optional bar color inside the speaking indicator (defaults to gold #ffd586, blue #93d1ff for Joko) */
-  speakerColor?: string;
+  height?: number;
+  left?: boolean;
+  enter?: number;
+  walk?: string;
+  stride?: { cycle: number[]; repeats: number; left?: boolean };
+  frames?: readonly [number, number][];
+  arrival?: number;
+  lap?: boolean; // x is relative to Joko while seated on his lap.
 }
-
 export interface ReelsBeat {
   id: string;
-  mode: ReelsVisualMode;
-  /** Spoken Indonesian narration read by the Narrator dubber */
+  location: Location;
+  sceneLabel: string;
+  mode: 'hook' | 'stage' | 'cutscene' | 'cliffhanger';
   narration: string;
-  /** Dynamic emotional acting mood for the narrator dubber (Gemini TTS speechMetadata.style) */
-  voiceMood?: ReelsVoiceMood;
-  /** Optional custom English/Indonesian acting style override for this specific beat */
-  voiceStyle?: string;
-  /** Optional shorter/punchier on-screen subtitle (defaults to narration) */
-  subtitle?: string;
-  /** Optional top micro-tag (e.g. "SAWAH SOLO • PAGI") */
-  sceneLabel?: string;
-  /** Background filename inside /assets/hd-pixel/ */
-  bgAsset?: string;
-  /** Cutscene filename inside /assets/hd-pixel/ */
-  cutsceneAsset?: string;
-  /** Time tint overlay */
-  tint?: 'pagi' | 'senja' | 'malam' | 'hujan';
-  /** Characters shown on stage */
-  actors?: ReelsActorSpec[];
-  /** Character Spotlight fields (when mode === 'spotlight') */
-  spotlight?: {
-    asset: string;
-    name: string;
-    role: string;
-    tagline: string;
-    accentColor: string;
-    bgTint: string;
-  };
-  /** Cliffhanger 1 vs 2 choice cards (when mode === 'cliffhanger') */
-  cliffhanger?: {
-    headline: string;
-    leftTag: string;
-    leftLabel: string;
-    rightTag: string;
-    rightLabel: string;
-    ctaLine: string;
-  };
-  /** BGM mood track */
-  bgm?: BgmTrack;
-  /** Optional SFX cue at beat start */
-  sfx?: 'cutscene_dung' | 'npc_notice' | 'card_swipe' | 'ending_good';
-  /** Camera zoom start -> end across the beat (smooth Ken Burns motion!) */
-  zoomFrom?: number;
-  zoomTo?: number;
-  /** Camera pan X start -> end (-1..1) */
-  panFrom?: number;
-  panTo?: number;
-  /** Fallback duration in seconds if voiceover duration not injected */
+  captions: string[];
+  captionDurationsSec?: number[];
+  voiceMood: Mood;
+  speaker?: Actor;
+  actors: ReelsActorSpec[];
+  camera: [number, number];
+  bgm: BgmTrack;
+  sfx?: 'cutscene_dung' | 'npc_notice' | 'card_swipe';
   fallbackDurationSec: number;
-  /** Extra breathing pause after narrator finishes speaking (seconds) */
-  tailPauseSec?: number;
+  tailPauseSec: number;
+  illustration?: string;
+  growth?: number;
+  weeks?: {
+    first: number;
+    next: number;
+    at: number; // Fraction of the caption beat at which the second shot begins.
+    actors: ReelsActorSpec[];
+    growth: number;
+    daylight: 'morning' | 'noon' | 'evening';
+  };
+  harvestX?: number;
+  effect?: 'memory' | 'ripples';
+  daylight?: 'morning' | 'noon' | 'evening';
+  lunch?: number;
+  prop?: 'book' | 'ticket' | 'straw' | 'rice' | 'seedlings' | 'crookedRows';
+  cliffhanger?: { leftLabel: string; rightLabel: string; ctaLine: string };
 }
 
 export interface ReelsEpisode {
   id: string;
   partNumber: number;
+  silent?: boolean;
   seriesTitle: string;
   episodeTitle: string;
   beats: ReelsBeat[];
 }
 
-export const REELS_EPISODES: Record<string, ReelsEpisode> = {
-  ep01: {
-    id: 'ep01',
-    partNumber: 1,
-    seriesTitle: 'JOKO: SANG PETANI SOLO',
-    episodeTitle: 'WARISAN DI LERENG LAWU',
-    beats: [
-      {
-        id: 'ep01_01_hook',
-        mode: 'title',
-        sceneLabel: 'PART 01 • KISAH INTERAKTIF',
-        bgAsset: 'cover-title.jpg',
-        voiceMood: 'misterius',
-        narration:
-          'Di lereng Gunung Lawu yang berkabut, pagi selalu dimulai dengan suara cangkul dan angin sawah. Namun hari itu, sebuah buku catatan tua di gubuk bambu membuat hidup seorang petani muda tak lagi tenang.',
-        bgm: 'desa_senja',
-        zoomFrom: 1.02,
-        zoomTo: 1.1,
-        fallbackDurationSec: 8.5,
-        tailPauseSec: 0.4,
-      },
-      {
-        id: 'ep01_02_warisan',
-        mode: 'stage',
-        sceneLabel: 'SAWAH SOLO • PAGI HARI',
-        bgAsset: 'bg-sawah-garap.jpg',
-        tint: 'pagi',
-        voiceMood: 'sedih',
-        actors: [
-          { asset: 'prop-karung-beras.png', x: 185, depth: 'back', facing: 'right', scale: 0.72, bobStyle: 'idle' },
-          { asset: 'joko-petani-plant.png', x: 380, depth: 'front', facing: 'right', scale: 1.05, bobStyle: 'idle' },
-          { asset: 'npc-karto-konsisten.png', x: 735, depth: 'front', facing: 'left', scale: 1.0, bobStyle: 'idle' },
-        ],
-        narration:
-          'Tujuh hari setelah kepergian bapaknya, Joko kembali ke gubuk tua di tepi sawah. Di balik tumpukan karung, jemarinya menemukan sebuah buku catatan lusuh yang selama ini selalu disembunyikan almarhum.',
-        bgm: 'desa_senja',
-        zoomFrom: 1.02,
-        zoomTo: 1.06,
-        panFrom: -0.25,
-        panTo: 0.15,
-        fallbackDurationSec: 9.0,
-        tailPauseSec: 0.35,
-      },
-      {
-        id: 'ep01_03_peta_rahasia',
-        mode: 'stage',
-        sceneLabel: 'CATATAN DI GUBUK',
-        bgAsset: 'bg-sawah-garap.jpg',
-        tint: 'pagi',
-        voiceMood: 'misterius',
-        actors: [
-          { asset: 'prop-karung-beras.png', x: 185, depth: 'back', facing: 'right', scale: 0.72, bobStyle: 'idle' },
-          {
-            asset: 'joko-petani-talk.png',
-            x: 395,
-            depth: 'front',
-            facing: 'right',
-            scale: 1.05,
-            bobStyle: 'idle',
-            speaking: true,
-            speakingWindow: [0.05, 0.34],
-            speakerColor: '#93d1ff',
-          },
-          {
-            asset: 'npc-karto-konsisten.png',
-            x: 720,
-            depth: 'front',
-            facing: 'left',
-            scale: 1.0,
-            bobStyle: 'idle',
-            speaking: true,
-            speakingWindow: [0.4, 0.94],
-            speakerColor: '#ffd586',
-          },
-        ],
-        narration:
-          'Di halaman belakangnya, tergambar peta sawah desa yang dilingkari tinta merah tanpa penjelasan apa pun. Mbah Karto yang duduk di pematang hanya menunduk dan bergumam pelan: seminggu sebelum wafat, bapakmu sempat kedatangan tamu yang tak pernah terlihat lagi di desa ini.',
-        bgm: 'desa_senja',
-        sfx: 'npc_notice',
-        zoomFrom: 1.06,
-        zoomTo: 1.11,
-        panFrom: 0.15,
-        panTo: -0.1,
-        fallbackDurationSec: 12.0,
-        tailPauseSec: 0.4,
-      },
-      {
-        id: 'ep01_04_si_mpus',
-        mode: 'stage',
-        sceneLabel: 'SAWAH SOLO • TAMU TAK TERDUGA',
-        bgAsset: 'bg-sawah-garap.jpg',
-        tint: 'pagi',
-        voiceMood: 'lucu',
-        actors: [
-          {
-            asset: 'joko-petani-cheer-v4.png',
-            x: 360,
-            depth: 'front',
-            facing: 'right',
-            scale: 1.05,
-            bobStyle: 'idle',
-            speaking: true,
-            speakingWindow: [0.58, 0.92],
-            speakerColor: '#93d1ff',
-          },
-          {
-            asset: 'npc-mpus-kurus-v4.png',
-            x: 560,
-            depth: 'front',
-            facing: 'left',
-            scale: 0.56,
-            bobStyle: 'idle',
-            speaking: true,
-            speakingWindow: [0.1, 0.5],
-            speakerColor: '#ffd586',
-          },
-          { asset: 'npc-karto-konsisten.png', x: 775, depth: 'mid', facing: 'left', scale: 0.96, bobStyle: 'idle' },
-        ],
-        narration:
-          'Suasana mendadak buyar saat seekor kucing oren kurus melompat dari tumpukan jerami dan langsung mengeong kencang di dekat kaki Joko. Bulunya kusut, wajahnya galak, tapi bukannya kabur saat diusir, kucing itu malah duduk santai seolah dialah pemilik sawah.',
-        bgm: 'desa_senja',
-        zoomFrom: 1.04,
-        zoomTo: 1.08,
-        panFrom: -0.15,
-        panTo: 0.2,
-        fallbackDurationSec: 11.0,
-        tailPauseSec: 0.4,
-      },
-      {
-        id: 'ep01_05_laras_spotlight',
-        mode: 'spotlight',
-        sceneLabel: 'SOSOK DI PEMATANG',
-        voiceMood: 'romantis',
-        spotlight: {
-          asset: 'npc-laras-blush.png',
-          name: 'LARAS',
-          role: 'PEMBATIK DUSUN SEBERANG',
-          tagline: 'Selalu datang saat senja mulai turun...',
-          accentColor: '#fb7185',
-          bgTint: '#361326',
-        },
-        narration:
-          'Menjelang sore, angin sawah terasa lebih hangat. Dari kejauhan, tampak Laras, pembatik muda dari dusun seberang, berjalan pelan membawa bungkusan kain dengan senyum tipis yang selalu bikin Joko salah tingkah.',
-        bgm: 'desa_senja',
-        sfx: 'npc_notice',
-        fallbackDurationSec: 8.5,
-        tailPauseSec: 0.35,
-      },
-      {
-        id: 'ep01_06_senja_laras',
-        mode: 'stage',
-        sceneLabel: 'PEMATANG SAWAH • SENJA',
-        bgAsset: 'bg-sawah-senja.jpg',
-        tint: 'senja',
-        voiceMood: 'romantis',
-        actors: [
-          {
-            asset: 'joko-petani-blush.png',
-            x: 370,
-            depth: 'front',
-            facing: 'right',
-            scale: 1.05,
-            bobStyle: 'idle',
-            speaking: true,
-            speakingWindow: [0.68, 0.95],
-            speakerColor: '#93d1ff',
-          },
-          { asset: 'npc-mpus.png', x: 545, depth: 'front', facing: 'right', scale: 0.52, bobStyle: 'idle' },
-          {
-            asset: 'npc-laras-blush.png',
-            x: 730,
-            depth: 'front',
-            facing: 'left',
-            scale: 1.04,
-            bobStyle: 'idle',
-            speaking: true,
-            speakingWindow: [0.06, 0.62],
-            speakerColor: '#ffd586',
-          },
-        ],
-        narration:
-          'Laras menyodorkan segelas teh hangat di pematang sambil melirik Joko yang masih canggung. Namun senyumnya sempat memudar sejenak saat ia teringat sesuatu yang dilihatnya di pasar siang tadi, lalu memilih menyimpannya sendiri.',
-        bgm: 'desa_senja',
-        zoomFrom: 1.02,
-        zoomTo: 1.07,
-        panFrom: -0.2,
-        panTo: 0.2,
-        fallbackDurationSec: 10.5,
-        tailPauseSec: 0.35,
-      },
-      {
-        id: 'ep01_07_cutscene_selendang',
-        mode: 'cutscene',
-        sceneLabel: 'PESAN DI UJUNG SENJA',
-        cutsceneAsset: 'cs01-laras-senja.jpg',
-        voiceMood: 'romantis',
-        narration:
-          'Sebelum pulang, Laras menyelipkan selendang batik buatannya ke tangan Joko. Ia tak banyak bicara, hanya berpesan lirih agar Joko berhati-hati besok pagi saat membawa beras ke pasar.',
-        bgm: 'desa_senja',
-        sfx: 'cutscene_dung',
-        zoomFrom: 1.02,
-        zoomTo: 1.09,
-        fallbackDurationSec: 9.0,
-        tailPauseSec: 0.45,
-      },
-      {
-        id: 'ep01_08_bayangan_pasar',
-        mode: 'stage',
-        sceneLabel: 'PASAR SOLO • KEESOKAN PAGI',
-        bgAsset: 'bg-pasar-solo-revisi.jpg',
-        tint: 'pagi',
-        voiceMood: 'tegang',
-        actors: [
-          {
-            asset: 'joko-petani-shock-v4.png',
-            x: 300,
-            depth: 'front',
-            facing: 'right',
-            scale: 1.04,
-            bobStyle: 'tense',
-            speaking: true,
-            speakingWindow: [0.68, 0.94],
-            speakerColor: '#93d1ff',
-          },
-          { asset: 'npc-preman-2.png', x: 895, depth: 'back', facing: 'left', scale: 0.96, bobStyle: 'idle' },
-          { asset: 'npc-preman-1.png', x: 810, depth: 'mid', facing: 'left', scale: 1.0, bobStyle: 'tense' },
-          {
-            asset: 'npc-jago-attack.png',
-            x: 645,
-            depth: 'front',
-            facing: 'left',
-            scale: 1.06,
-            bobStyle: 'tense',
-            speaking: true,
-            speakingWindow: [0.16, 0.62],
-            speakerColor: '#ffd586',
-          },
-          { asset: 'npc-hendra.png', x: 740, depth: 'mid', facing: 'left', scale: 1.02, bobStyle: 'idle' },
-        ],
-        narration:
-          'Keesokan paginya, firasat Laras terbukti. Baru saja karung beras Joko diturunkan di Pasar Solo, beberapa pria bertubuh tegap langsung menghadang lapaknya dengan suara keras. Di kejauhan, seseorang hanya berdiri diam mengamati dari balik keramaian.',
-        bgm: 'intrik_politik',
-        sfx: 'cutscene_dung',
-        zoomFrom: 1.04,
-        zoomTo: 1.1,
-        panFrom: 0.25,
-        panTo: -0.2,
-        fallbackDurationSec: 11.0,
-        tailPauseSec: 0.4,
-      },
-      {
-        id: 'ep01_09_dilema_warga',
-        mode: 'cutscene',
-        sceneLabel: 'TERKEPUNG DI PASAR',
-        cutsceneAsset: 'cs20-warga-tertekan.jpg',
-        voiceMood: 'marah',
-        narration:
-          'Para pedagang lain langsung menunduk, tak seorang pun berani ikut campur. Tangan Joko mengepal erat di samping karung beras. Detik ini juga, ia harus memilih: mengalah demi keselamatan, atau melawan di depan seluruh pasar.',
-        bgm: 'intrik_politik',
-        zoomFrom: 1.03,
-        zoomTo: 1.1,
-        fallbackDurationSec: 10.5,
-        tailPauseSec: 0.45,
-      },
-      {
-        id: 'ep01_10_cliffhanger',
-        mode: 'cliffhanger',
-        sceneLabel: 'PILIHAN PART 01',
-        bgAsset: 'bg-pasar-solo-revisi.jpg',
-        tint: 'malam',
-        voiceMood: 'epik',
+const market = STORY_DECK.find(c => c.id === 'act1_s4_preman_pasar')!;
+const script = ACT1_DIALOGUES;
+const idle = 'v5/joko-petani-idle-v4.png';
+const concerned = 'v5/joko-petani-concerned.png';
+const joko = (x: number, pose = idle, height = 485): ReelsActorSpec => ({ who: 'joko', pose, x, height });
+const karto: ReelsActorSpec = { who: 'karto', pose: 'npc-karto-konsisten.png', left: true, height: 435, x: 775 };
+const darmi: ReelsActorSpec = { who: 'darmi', pose: 'reels/darmi.png', left: true, height: 448, x: 726 };
+const laras: ReelsActorSpec = { who: 'laras', pose: 'npc-laras-worried.png', left: true, height: 470, x: 744 };
+const sura: ReelsActorSpec = { who: 'sura', pose: 'reels/sura.png', left: true, height: 515, x: 765 };
+const oyen: ReelsActorSpec = { who: 'oyen', pose: 'npc-mpus-kurus-v4.png', left: true, height: 128, x: 505 };
+
+function shot(id: string, location: Location, sceneLabel: string, narration: string, seconds: number,
+  voiceMood: Mood, actors: ReelsActorSpec[], camera: [number, number], options: Partial<ReelsBeat> = {}): ReelsBeat {
+  const captions = narration.split('|');
+  return {
+    id: 'ep01_' + id, location, sceneLabel, narration: captions.join(' '), captions, voiceMood, actors, camera,
+    mode: 'stage', fallbackDurationSec: seconds, tailPauseSec: 0.24,
+    bgm: location === 'pasar' ? 'intrik_politik' : 'desa_senja', ...options,
+  };
+}
+
+// Teaser, then the right-hand choices at S01–S03. Stop BEFORE resolving S04.
+const episode: ReelsEpisode = {
+  id: 'ep01', partNumber: 1, seriesTitle: 'JOKO • SANG PETANI SOLO', episodeTitle: 'Harga Sebuah Lapak',
+  beats: [
+    shot('karcis', 'pasar', 'Pasar Solo', 'Sudah bayar. Kenapa masih diusir?', 2.5, 'tegang',
+      [joko(303, 'joko-petani-talk.png', 559), { ...sura, x: 800, height: 606 }], [-0.58, 0.45],
+      { mode: 'hook', prop: 'ticket', sfx: 'cutscene_dung' }),
+    shot('bibit', 'sawah', 'Tiga bulan sebelumnya', 'Sejak Bapak meninggal,|Joko menanami sawah itu sendirian.', 3.6, 'sedih',
+      [joko(524, 'joko-petani-plant.png', 370)], [-0.88, 0.17]),
+    shot('pematang', 'sawah', 'Lereng Lawu', 'Yang ini terlalu rapat, ya, Pak?', 2.6, 'sedih',
+      [joko(439, 'joko-petani-plant.png', 469)], [0.17, 0.67], { speaker: 'joko', tailPauseSec: 0.58 }),
+    shot('panen', 'sawah', 'Tiga bulan kemudian', 'Tiga bulan kemudian,|ia memanen padi pertamanya.', 3.1, 'hangat',
+      [joko(540, 'joko-petani-harvest.png', 438)], [0.87, -0.54]),
+    shot('kotak', 'lumbung', 'Lumbung desa', 'Le, ada kotak bapakmu di lumbung.', 2.7, 'hangat',
+      [joko(300, 'joko-petani-idle-v4.png'), { ...karto, enter: 1170 }], [-0.62, 0.21],
+      { speaker: 'karto', sfx: 'npc_notice' }),
+    shot('buku', 'lumbung', 'Buku timbang Bapak', 'Mbah, kenapa sawah kita dilingkari di buku Bapak?', 3.6, 'misterius',
+      [joko(273, concerned), { ...karto, pose: 'v5/npc-karto-berpikir.png' }], [0.21, 0.68],
+      { speaker: 'joko', prop: 'book' }),
+    shot('jerami', 'lumbung', 'Lumbung desa', 'Jerami berdesir. Ada yang mengendus bekal Joko.', 3, 'lucu',
+      [joko(278), karto, { ...oyen, enter: 872, walk: 'npc-mpus-sneak.png' }], [0.68, -0.34], { prop: 'straw' }),
+    shot('oyen', 'lumbung', 'Lumbung desa', 'Maaf, Yen. Aku selesaikan jemuran dulu.|Airnya kutaruh di dekat pintu.', 4, 'hangat',
+      [joko(290, 'joko-petani-talk.png'), karto, oyen], [-0.34, -0.68], { speaker: 'joko', prop: 'straw' }),
+    shot('beras', 'kampung', 'Kampung Solo', 'Ko, boleh Ibu pinjam beras?|Si kecil demam. Ibu mau bikin bubur.', 4.4, 'sedih',
+      [joko(305, concerned), { ...darmi, enter: 1220, walk: 'v5/npc-darmi-walk.png' }], [-0.7, 0.31],
+      { speaker: 'darmi', prop: 'rice' }),
+    shot('pupuk', 'kampung', 'Kampung Solo', 'Maaf, Bu. Beras ini|harus saya jual buat beli pupuk.', 3.9, 'sedih',
+      [joko(305, concerned), darmi], [0.31, -0.43], { speaker: 'joko', prop: 'rice', tailPauseSec: 0.48 }),
+    shot('selendang', 'senja', 'Pematang Solo', 'Sore itu, Laras membawakan teh|dan selendang batik buatannya.', 3.7, 'romantis',
+      [], [-0.44, 0.56], { mode: 'cutscene' }),
+    shot('kabar', 'senja', 'Pematang Solo', 'Mas, katanya ada orang Jakarta|mau memborong sawah di sini.', 4, 'misterius',
+      [joko(310), laras], [0.56, -0.37], { speaker: 'laras' }),
+    shot('harga', 'senja', 'Pematang Solo', 'Aku ingin petani juga bisa ikut menentukan harga, Ras.', 3.6, 'hangat',
+      [joko(310, 'joko-petani-talk.png'), { ...laras, pose: 'npc-laras-listen.png' }], [-0.37, -0.74], { speaker: 'joko' }),
+    shot('pasar', 'pasar', 'Keesokan paginya', 'Joko baru menurunkan karung pertama|saat pasar mendadak sepi.', 3.7, 'tegang',
+      [joko(344, idle, 436)], [-0.91, -0.26], { prop: 'rice', sfx: 'cutscene_dung' }),
+    shot('sura', 'pasar', 'Pasar Solo', 'Karung yang paling depan itu punyamu? Coba geser.', 3.2, 'tegang',
+      [joko(344), { ...sura, enter: 1260, walk: 'npc-jago-walk.png' }], [-0.26, 0.57],
+      { speaker: 'sura', prop: 'rice' }),
+    shot('kuitansi', 'pasar', 'Pasar Solo', 'Petugas pasar menunjukkan tempat ini, Bang.|Ini kuitansinya.', 3.5, 'tegang',
+      [joko(317, 'joko-petani-talk.png'), sura], [0.57, -0.4], { speaker: 'joko', prop: 'ticket' }),
+    shot('ancaman', 'pasar', 'Pasar Solo', script.act1_s4_preman_pasar.intro[3].line.replace('. ', '.|'), 4.1, 'tegang',
+      [joko(254, concerned), { ...sura, x: 715, height: 598 }], [-0.4, 0.46], { speaker: 'sura', prop: 'rice' }),
+    shot('peringatan', 'pasar', 'Pasar Solo', 'Jangan terpancing, Ko.|Kemarin pedagang di sini pulang bawa timbangan pecah.', 4.5, 'tegang',
+      [joko(244, concerned, 445), { ...darmi, x: 484, height: 366 }, { ...sura, x: 836, height: 483 }],
+      [0.46, -0.18], { speaker: 'darmi', prop: 'rice' }),
+    shot('pilihan', 'pasar', 'Pasar Solo', 'Kalau kamu jadi Joko, pilih satu atau dua? Tulis pilihanmu di komentar.', 5.2, 'epik',
+      [joko(308, concerned), sura], [-0.18, 0.54], {
+        mode: 'cliffhanger', bgm: 'epik_istana', sfx: 'card_swipe', tailPauseSec: 1.45,
         cliffhanger: {
-          headline: 'DETIK INI DI PASAR SOLO, JOKO HARUS APA?',
-          leftTag: 'HADAPI DI TEMPAT',
-          leftLabel: 'Tolak menyerah & pertahankan beras di depan seluruh pasar!',
-          rightTag: 'MUNDUR & CARI TAHU',
-          rightLabel: 'Tahan emosi & diam-diam cari tahu siapa sosok di belakang mereka!',
-          ctaLine: 'KOMEN "1" ATAU "2" UNTUK PART 2! • MAIN LANGSUNG DI TIKTOK LIVE!',
+          leftLabel: market.leftChoice.label, rightLabel: market.rightChoice.label,
+          ctaLine: 'Tulis 1 atau 2 di komentar',
         },
-        narration:
-          'Sekarang pilihan ada di tangan kalian! Pilih satu, hadapi mereka langsung dan pertahankan beras di depan seluruh pasar. Atau pilih dua, tahan emosi dan diam-diam cari tahu siapa sosok yang berdiri di belakang mereka. Tulis angka satu atau dua di kolom komentar, suara terbanyak menentukan Part dua! Mau ikut menentukan nasib Joko secara langsung? Gabung di TikTok LIVE kami!',
-        bgm: 'epik_istana',
-        sfx: 'card_swipe',
-        fallbackDurationSec: 16.0,
-        tailPauseSec: 1.6,
-      },
-    ],
-  },
+      }),
+  ],
 };
+
+export const REELS_EPISODES: Record<string, ReelsEpisode> = { ep01: episode, pematang };

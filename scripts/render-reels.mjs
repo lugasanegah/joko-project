@@ -3,6 +3,7 @@
  * One-command Episodic Cinematic Reels / TikTok Marketing Renderer!
  * Usage: node scripts/render-reels.mjs [ep01] [output.mp4]
  *
+ * Silent episodes bypass all voice, music and audio publishing steps.
  * 1) Extracts episode narration script from ReelsEngine
  * 2) Generates Indonesian neural narrator voiceover (edge-tts id-ID-ArdiNeural)
  *    — or uses custom human dubber files placed in reels-voice/<ep>/<beat_id>.{wav,mp3}
@@ -25,7 +26,9 @@ const OUTPUT_DIR = path.join(ROOT, 'output');
 const OUTPUT_MP4 = path.resolve(
   process.argv[3] ?? path.join(OUTPUT_DIR, `joko-reels-${EPISODE_ID}.mp4`),
 );
-const CUSTOM_VOICE_DIR = path.join(ROOT, 'reels-voice', EPISODE_ID);
+const CUSTOM_VOICE_DIR = process.env.REELS_VOICE_DIR
+  ? path.resolve(process.env.REELS_VOICE_DIR)
+  : path.join(ROOT, 'reels-voice', EPISODE_ID);
 const EDGE_TTS_BIN = path.join(ROOT, '.venv-tts', 'bin', 'edge-tts');
 const CHROME_BIN = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const FPS = 24;
@@ -156,40 +159,57 @@ async function main() {
     }
     if (!ready) throw new Error('Reels assets did not finish loading');
 
-    console.log('3/5 Generating Narrator Voiceover (Indonesian Neural TTS / Custom Dub)...');
     const episode = await evalJs(send, 'window.__reelsApi.getEpisode()');
-    const episodeJsonPath = path.join(WORK_DIR, 'episode.json');
-    fs.writeFileSync(episodeJsonPath, JSON.stringify(episode, null, 2));
+    if (episode.id !== EPISODE_ID) throw new Error('Unknown episode ' + EPISODE_ID);
+    let voiceDurations = {};
+    if (episode.silent) {
+      console.log('3/5 Silent episode, skipping all audio processing.');
+    } else {
+      console.log('3/5 Preparing narration...');
+      if (process.env.REELS_VOICE_DIR) {
+        // A local-only render must never accidentally call an external TTS service.
+        for (const { id } of episode.beats) {
+          if (!['wav', 'mp3', 'm4a'].some(ext => fs.existsSync(path.join(CUSTOM_VOICE_DIR, id + '.' + ext)))) {
+            throw new Error('Missing local dub for ' + id);
+          }
+        }
+      }
+      const episodeJsonPath = path.join(WORK_DIR, 'episode.json');
+      fs.writeFileSync(episodeJsonPath, JSON.stringify(episode, null, 2));
 
-    execFileSync(
-      'python3',
-      [
-        path.join(__dirname, 'build-reels-audio.py'),
-        'tts',
-        episodeJsonPath,
-        VOICE_DIR,
-        CUSTOM_VOICE_DIR,
-        EDGE_TTS_BIN,
-      ],
-      { stdio: 'inherit' },
-    );
+      execFileSync(
+        'python3',
+        [
+          path.join(__dirname, 'build-reels-audio.py'),
+          'tts',
+          episodeJsonPath,
+          VOICE_DIR,
+          CUSTOM_VOICE_DIR,
+          EDGE_TTS_BIN,
+        ],
+        { stdio: 'inherit' },
+      );
 
-    const voiceDurations = JSON.parse(
-      fs.readFileSync(path.join(VOICE_DIR, 'voice_durations.json'), 'utf8'),
-    );
-    await evalJs(send, `window.__reelsApi.setVoiceDurations(${JSON.stringify(voiceDurations)})`);
+      voiceDurations = JSON.parse(
+        fs.readFileSync(path.join(VOICE_DIR, 'voice_durations.json'), 'utf8'),
+      );
+      await evalJs(send, `window.__reelsApi.setVoiceDurations(${JSON.stringify(voiceDurations)})`);
+    }
 
-    console.log(`4/5 Capturing clean 9:16 Reels frames (${FPS}fps, voice-synced)...`);
+    console.log(`4/5 Capturing clean 9:16 Reels frames (${FPS}fps)...`);
+    const limit = Math.ceil(episode.beats.reduce((sum, beat) =>
+      sum + Math.max(voiceDurations[beat.id] || 0, beat.fallbackDurationSec) + beat.tailPauseSec + 1, 0));
     const dt = 1 / FPS;
     let frameIndex = 0;
     let totalElapsed = 0;
     let lastBeat = '';
-    const previewTargets = new Map();
+    const previewTargets = new Set();
+    let finished = false;
 
-    while (frameIndex < FPS * 220) {
+    while (frameIndex < FPS * limit) {
       const { state, dataUrl } = await evalJs(
         send,
-        `({ state: window.__reelsApi.step(${dt}), dataUrl: window.__reelsApi.captureDataUrl(0.90) })`,
+        `({ state: window.__reelsApi.step(${frameIndex ? dt : 0}), dataUrl: window.__reelsApi.captureDataUrl(0.90) })`,
       );
       totalElapsed = state.elapsed;
       const base64 = dataUrl.split(',')[1];
@@ -206,52 +226,51 @@ async function main() {
         lastBeat = state.beatId;
       }
 
-      // Save 4 key mid-beat preview snapshots if optional 4th arg previewDir provided
-      if (process.argv[4]) {
-        const keyBeats = {
-          ep01_01_hook: 2.0,
-          ep01_03_peta_rahasia: 6.5,
-          ep01_04_si_mpus: 3.0,
-          ep01_05_laras_spotlight: 2.0,
-          ep01_08_bayangan_pasar: 4.5,
-          ep01_10_cliffhanger: 3.0,
-        };
-        if (keyBeats[state.beatId] && !previewTargets.has(state.beatId)) {
-          previewTargets.set(state.beatId, { startT: state.elapsed, saved: false });
-        }
-        const rec = previewTargets.get(state.beatId);
-        if (rec && !rec.saved && state.elapsed - rec.startT >= keyBeats[state.beatId]) {
-          fs.mkdirSync(process.argv[4], { recursive: true });
-          fs.writeFileSync(path.join(process.argv[4], `reels_${state.beatId}.jpg`), buf);
-          rec.saved = true;
-        }
+      if (process.argv[4] && state.progress >= 0.5 && !previewTargets.has(state.beatId)) {
+        fs.mkdirSync(process.argv[4], { recursive: true });
+        fs.writeFileSync(path.join(process.argv[4], 'reels_' + state.beatId + '.jpg'), buf);
+        previewTargets.add(state.beatId);
       }
-
       frameIndex++;
-      if (state.done) break;
+      finished = state.done;
+      if (finished) break;
     }
 
-    const audioCues = await evalJs(send, 'window.__reelsApi.getAudioCues()');
-    const cuesPath = path.join(WORK_DIR, 'audio_cues.json');
-    fs.writeFileSync(cuesPath, JSON.stringify(audioCues, null, 2));
+    if (!finished) throw new Error('Episode exceeded expected duration, refusing truncated export');
+    console.log(`5/5 Encoding MP4 (${totalElapsed.toFixed(1)}s)...`);
+    const wavPath = episode.silent ? '-' : path.join(WORK_DIR, 'reels_master.wav');
+    if (!episode.silent) {
+      const audioCues = await evalJs(send, 'window.__reelsApi.getAudioCues()');
+      const cuesPath = path.join(WORK_DIR, 'audio_cues.json');
+      fs.writeFileSync(cuesPath, JSON.stringify(audioCues, null, 2));
+      execFileSync(
+        'python3',
+        [
+          path.join(__dirname, 'build-reels-audio.py'),
+          'mix',
+          cuesPath,
+          VOICE_DIR,
+          String(totalElapsed),
+          wavPath,
+        ],
+        { stdio: 'inherit' },
+      );
+    }
     ws.close();
 
-    console.log(`5/5 Mixing Narrator Voiceover + Auto-Ducked BGM (${totalElapsed.toFixed(1)}s) & encoding MP4...`);
-    const wavPath = path.join(WORK_DIR, 'reels_master.wav');
-    execFileSync(
-      'python3',
-      [
-        path.join(__dirname, 'build-reels-audio.py'),
-        'mix',
-        cuesPath,
-        VOICE_DIR,
-        String(totalElapsed),
-        wavPath,
-      ],
-      { stdio: 'inherit' },
-    );
-
     execFileSync(muxBin, [FRAMES_DIR, wavPath, OUTPUT_MP4, String(FPS)], { stdio: 'inherit' });
+    if (!episode.silent && process.env.REELS_WEB_AUDIO === '1') {
+      const target = path.join(ROOT, 'public', 'reels', episode.id);
+      const temp = path.join(WORK_DIR, 'master.m4a');
+      execFileSync('afconvert', ['-f', 'm4af', '-d', 'aac', '-b', '128000', wavPath, temp]);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.copyFileSync(temp, target + '.m4a');
+      fs.writeFileSync(target + '.json', JSON.stringify({
+        version: Date.now(), durations: voiceDurations,
+        narration: episode.beats.map(b => b.narration),
+        pauses: episode.beats.map(b => b.tailPauseSec),
+      }, null, 2) + '\n');
+    }
     const sizeMb = (fs.statSync(OUTPUT_MP4).size / (1024 * 1024)).toFixed(2);
     console.log(`DONE! Reels Episode ${EPISODE_ID} (${totalElapsed.toFixed(1)}s, ${sizeMb} MB) -> ${OUTPUT_MP4}`);
   } finally {
