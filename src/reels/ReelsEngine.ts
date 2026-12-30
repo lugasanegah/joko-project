@@ -1,7 +1,9 @@
+import { choiceCards, drawChoiceCards, type PreviewChoice } from './choiceCards';
 import { REELS_EPISODES, type Actor, type ReelsActorSpec, type ReelsBeat, type ReelsEpisode } from './episodes';
 import { soleInset, spriteRect, spriteScale, stageGrid, stagePoint } from './motion';
 import { drawPaddy, drawTerrace, lunchRows, plantingRoot, plantingSpot, seedOffsets } from './paddy';
 import { timeline, weekShot, type Frame } from './timeline';
+import { drawOpening, openingMotion } from './opening';
 
 const sets = {
   jemuran: 'reels/halaman-jemur-v2.png',
@@ -32,11 +34,18 @@ const memoryWeight = (frame: Frame) => ease(Math.min(frame.progress, 1 - frame.p
 export function assetsFor(episode: ReelsEpisode) {
   const files = new Set<string>();
   for (const b of episode.beats) {
+    if (b.mode === 'opening') {
+      files.add(sets.lumbung);
+      files.add(village);
+    }
     files.add(b.illustration ?? (b.mode === 'cutscene' ? scene : sets[b.location]));
     if (b.location === 'pasar') files.add(stall);
     else if (b.location !== 'dalam_lumbung') { files.add(foreground); files.add(fronds); }
     if (b.location === 'lumbung') files.add(village);
     if (b.lunch) files.add(lunch);
+    if (b.cliffhanger) {
+      for (const card of choiceCards) files.add(card.back);
+    }
     if (b.prop === 'straw') files.add(hay);
     if (b.prop === 'seedlings' || b.prop === 'crookedRows') files.add(plantingSpot.pose);
     if (b.prop === 'rice' || b.prop === 'ticket') files.add(sacks);
@@ -45,6 +54,7 @@ export function assetsFor(episode: ReelsEpisode) {
   }
   for (const beat of episode.beats) for (const actor of [...beat.actors, ...(beat.weeks?.actors ?? [])]) {
     files.add(actor.pose);
+    if (actor.beforeReaction) files.add(actor.beforeReaction.pose);
     if (actor.walk) files.add(actor.walk);
   }
   return files;
@@ -57,6 +67,7 @@ export class ReelsEngine {
   private clock: ReturnType<typeof timeline>;
   private elapsed = 0;
   showGrid = false;
+  previewChoice?: PreviewChoice;
 
   constructor(canvas: HTMLCanvasElement, id = 'ep01') {
     this.episode = Object.hasOwn(REELS_EPISODES, id) ? REELS_EPISODES[id] : REELS_EPISODES.ep01;
@@ -124,6 +135,16 @@ export class ReelsEngine {
   }
 
   private paint(beat: ReelsBeat, f: Frame) {
+    if (beat.mode === 'opening') {
+      const motion = openingMotion(f.local);
+      if (motion.landed) this.stage(beat, f, motion.settle);
+      drawOpening(this.ctx, this.episode, motion, this.images[sets.lumbung], this.images[village], this.images[foreground]);
+      return;
+    }
+    this.stage(beat, f, 0);
+  }
+
+  private stage(beat: ReelsBeat, f: Frame, settle: number) {
     const shot = weekShot(beat, f);
     const b = beat.weeks ? { ...beat, actors: shot.actors, growth: shot.growth, daylight: shot.daylight,
       sceneLabel: 'Minggu ke-' + shot.week } : beat;
@@ -143,7 +164,8 @@ export class ReelsEngine {
     const zoom = b.mode === 'hook' ? 1.03 - 0.03 * p
       : b.mode === 'cutscene' ? 1 + 0.055 * p
       : 1 + (pan + 1) * (market ? 0.054 : 0.046);
-    c.translate(540, ground);
+    c.translate(540, ground + settle * 174);
+    c.scale(1 + settle * 0.09, 1 + settle * 0.09);
     c.scale(zoom, zoom);
     c.translate(-540, -ground);
 
@@ -154,11 +176,11 @@ export class ReelsEngine {
       const barn = b.location === 'lumbung';
       const alley = b.location === 'kampung';
       const h = barn ? 2100 : alley ? 1680 : 1520;
-      const top = alley ? -164 : final ? -192 : -30;
+      const top = alley ? -164 : final ? ground - 1079 : -30;
       this.image(sets[b.location], 540 - pan * (barn ? 22 : 52), h + top, h);
       if (!indoors) this.sky(t, pan, market);
       if (barn) this.image(village, 540 - pan * 75, 1620, 2270);
-      if (market) this.image(stall, 440 - pan * 138, final ? 1065 : 1240, 1300);
+      if (market) this.image(stall, 440 - pan * 138, final ? ground + 178 : 1240, 1300);
       if (b.prop === 'rice' || b.prop === 'ticket') {
         this.image(sacks, 165 - pan * 78, ground - 15, 215);
       }
@@ -198,7 +220,7 @@ export class ReelsEngine {
         evening: ['#955396', '#ff9555', '#bd482c38'],
       };
       const [sky, glow, tint] = colors[b.daylight];
-      const light = c.createLinearGradient(0, 0, 0, 720);
+      const light = c.createLinearGradient(0, 0, 0, final ? 390 : 720);
       light.addColorStop(0, sky);
       light.addColorStop(0.46, sky + '99');
       light.addColorStop(0.64, glow + '78');
@@ -223,7 +245,7 @@ export class ReelsEngine {
         c.restore();
       }
     }
-    this.fade(b.illustration ? 1220 : 1000, final ? 1320 : 1430, market ? '#241325' : '#21162c');
+    this.fade(final ? 830 : b.illustration ? 1220 : 1000, final ? 1150 : 1430, market ? '#241325' : '#21162c');
     c.save();
     c.globalAlpha = 0.66;
     if (market) {
@@ -237,7 +259,7 @@ export class ReelsEngine {
     c.restore();
     this.fade(b.illustration ? 1250 : 1070, b.illustration ? 1380 : 1280, '#100e20', 0.51);
     this.fade(1680, 1920, '#100e20', 0.7);
-    this.fade(b.mode === 'hook' || final ? 790 : 635, 0, '#191127');
+    this.fade(final ? 480 : b.mode === 'hook' ? 790 : 635, 0, '#191127');
     this.dust(t, pan, b.location === 'senja');
     if (b.effect === 'memory') {
       // Desaturate the composited scene, leaving captions and progress in full colour.
@@ -254,7 +276,7 @@ export class ReelsEngine {
       this.guides(b, shot.motion, ground, pan);
       c.restore();
     }
-    this.titles(b, f);
+    if (b.mode !== 'opening') this.titles(b, f);
   }
 
   private guides(b: ReelsBeat, f: Frame, ground: number, pan: number) {
@@ -460,7 +482,7 @@ export class ReelsEngine {
       if (left) c.scale(-1, 1);
       c.drawImage(sheet, r.sx, r.sy, r.w, r.h, -r.pivot * scale, -r.floor * scale - breath, r.w * scale, r.h * scale + breath);
     } else {
-      const height = base * (b.cliffhanger ? 0.9 : 1) + breath + (talking ? 5 * Math.sin(f.local * 12) : 0);
+      const height = base * (b.cliffhanger ? 0.7 : 1) + breath + (talking ? 5 * Math.sin(f.local * 12) : 0);
       this.image(file, 0, soleInset(file) * height / sheet.naturalHeight, height, a.left);
     }
     c.restore();
@@ -538,29 +560,9 @@ export class ReelsEngine {
       this.text('EPISODE 0' + this.episode.partNumber, 495, 1212, 34, gold);
       this.text(this.episode.episodeTitle, 495, 1292, 65, white, 819);
     } else if (b.cliffhanger) {
-      const { leftLabel, rightLabel, ctaLine } = b.cliffhanger;
-      this.text(this.episode.seriesTitle, 512, 316, 36, gold);
-      this.text(this.episode.silent ? b.narration : 'Kalau kamu jadi Joko…', 512, 386, this.episode.silent ? 48 : 65);
       this.fade(780, 1075, '#171126', 0.68);
-      c.textAlign = 'left';
-      [leftLabel, rightLabel].forEach((label, i) => {
-        const y = 933 + i * 151;
-        c.save();
-        c.translate(0, 38 * (1 - ease((f.local - i * 0.1) / 0.36)));
-        c.fillStyle = i ? '#194149' : '#613047';
-        c.strokeStyle = gold;
-        c.lineWidth = 4;
-        c.fillRect(80, y, 824, 122);
-        c.strokeRect(80, y, 824, 122);
-        c.fillStyle = gold;
-        c.fillRect(80, y, 107, 122);
-        c.shadowBlur = c.shadowOffsetY = 0;
-        this.text(String(i + 1), 115, y + 83, 62, '#221628');
-        this.text(label, 219, y + 77, 49, white, 659);
-        c.restore();
-      });
-      c.textAlign = 'center';
-      this.text(ctaLine, 490, 1310, 54, gold, 825);
+      drawChoiceCards(c, b.cliffhanger, this.images, f, this.episode.seriesTitle,
+        this.episode.silent ? b.narration : 'Kalau kamu jadi Joko…', this.previewChoice);
     } else {
       const labelY = b.illustration ? 200 : 329;
       this.text(b.sceneLabel.toUpperCase(), 525, labelY, 36, white, 850);

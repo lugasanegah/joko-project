@@ -1,4 +1,5 @@
 import { pematang } from './pematang';
+import { choicePrompt } from './choiceCards';
 import type { BgmTrack } from '../audio/SoundEngine';
 import { STORY_DECK } from '../story/deck';
 import { ACT1_DIALOGUES } from '../story/dialogues/act1';
@@ -17,6 +18,7 @@ export interface ReelsActorSpec {
   walk?: string;
   stride?: { cycle: number[]; repeats: number; left?: boolean };
   frames?: readonly [number, number][];
+  beforeReaction?: { pose: string; frame: number; untilSec: number };
   arrival?: number;
   lap?: boolean; // x is relative to Joko while seated on his lap.
 }
@@ -24,7 +26,7 @@ export interface ReelsBeat {
   id: string;
   location: Location;
   sceneLabel: string;
-  mode: 'hook' | 'stage' | 'cutscene' | 'cliffhanger';
+  mode: 'opening' | 'hook' | 'stage' | 'cutscene' | 'cliffhanger';
   narration: string;
   captions: string[];
   captionDurationsSec?: number[];
@@ -51,7 +53,7 @@ export interface ReelsBeat {
   daylight?: 'morning' | 'noon' | 'evening';
   lunch?: number;
   prop?: 'book' | 'ticket' | 'straw' | 'rice' | 'seedlings' | 'crookedRows';
-  cliffhanger?: { leftLabel: string; rightLabel: string; ctaLine: string };
+  cliffhanger?: { leftLabel: string; rightLabel: string; ctaLine: string; extraSeconds: number };
 }
 
 export interface ReelsEpisode {
@@ -86,7 +88,7 @@ function shot(id: string, location: Location, sceneLabel: string, narration: str
 
 // Teaser, then the right-hand choices at S01–S03. Stop BEFORE resolving S04.
 const episode: ReelsEpisode = {
-  id: 'ep01', partNumber: 1, seriesTitle: 'JOKO • SANG PETANI SOLO', episodeTitle: 'Harga Sebuah Lapak',
+  id: 'ep01', partNumber: 1, seriesTitle: pematang.seriesTitle, episodeTitle: 'Harga Sebuah Lapak',
   beats: [
     shot('karcis', 'pasar', 'Pasar Solo', 'Sudah bayar. Kenapa masih diusir?', 2.5, 'tegang',
       [joko(303, 'joko-petani-talk.png', 559), { ...sura, x: 800, height: 606 }], [-0.58, 0.45],
@@ -135,10 +137,14 @@ const episode: ReelsEpisode = {
         mode: 'cliffhanger', bgm: 'epik_istana', sfx: 'card_swipe', tailPauseSec: 1.45,
         cliffhanger: {
           leftLabel: market.leftChoice.label, rightLabel: market.rightChoice.label,
-          ctaLine: 'Tulis 1 atau 2 di komentar',
+          ...choicePrompt,
         },
       }),
   ],
 };
 
-export const REELS_EPISODES: Record<string, ReelsEpisode> = { ep01: episode, pematang };
+export const REELS_EPISODES: Record<string, ReelsEpisode> = {
+  ep01: episode,
+  pematang,
+  pematang_voice: { ...pematang, id: 'pematang_voice', silent: false },
+};

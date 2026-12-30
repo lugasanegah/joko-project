@@ -31,6 +31,9 @@ const sheets: Record<string, Sheet> = {
     rows: 2, head: 164, x: [205, 206, 206, 206, 208, 206, 206, 206], floor: [469, 464, 464, 465, 467, 465, 464, 461],
   },
   'reels/pangku-tatap-v3.png': { rows: 2, head: 234, x: [197], floor: [454, 454, 454, 454, 456, 456, 456, 456] },
+  'reels/tatap-jerami-v1.png': {
+    rows: 2, head: 234, x: [200, 201, 200, 197, 193, 192, 194, 193], floor: [457, 458, 458, 458, 458, 459, 458, 458],
+  },
   'reels/menoleh-v2.png': { rows: 2, head: 229, x: [205], floor: [458, 458, 458, 458, 463, 463, 463, 463] },
   'reels/sapa-karto-v2.png': { rows: 1, head: 302, x: [265], floor: [710] },
   'reels/jaga-joko-v2.png': { rows: 1, head: 336, x: [291, 280, 227, 227], floor: [700] },
@@ -41,6 +44,7 @@ const sheets: Record<string, Sheet> = {
   'reels/joko-pematang.png': { rows: 1, head: 333, x: [272], floor: [699] },
   'reels/karto-pematang.png': { rows: 1, head: 336, x: [272], floor: [706] },
   'reels/laras-pematang.png': { rows: 1, head: 261, x: [314, 269, 234, 234], floor: [701] },
+  'reels/laras-tatap-joko-v3.png': { rows: 1, head: 265, x: [293, 249, 249, 248], floor: [701] },
 };
 
 // Source pixels below the last opaque foot on single-frame PNGs.
@@ -90,6 +94,8 @@ export function spriteRect(file: string, frame: number, width: number, height: n
 }
 
 export function actorMotion(a: ReelsActorSpec, f: Pick<Frame, 'local' | 'progress'>) {
+  const before = a.beforeReaction;
+  if (before && f.local < before.untilSec) return { entry: 1, file: before.pose, frame: before.frame };
   let frame: number | undefined;
   for (const [from, pose] of a.frames ?? []) if (f.progress >= from) frame = pose;
   if (a.enter === undefined) return { entry: 1, file: a.pose, frame };
@@ -106,7 +112,7 @@ export function actorMotion(a: ReelsActorSpec, f: Pick<Frame, 'local' | 'progres
 }
 
 // World pixels on the 1080 × 1920 canvas. Only endpoints snap, so walks stay smooth.
-export const stageGrid = { step: 10, floor: 1110, vote: 887, lap: 55, pan: 93 } as const;
+export const stageGrid = { step: 10, floor: 1110, vote: 720, lap: 55, pan: 93 } as const;
 const column = (x: number) => Math.round(x / stageGrid.step) * stageGrid.step;
 
 export function stagePoint(a: ReelsActorSpec, actors: ReelsActorSpec[], f: Frame, ground: number, pan: number):

@@ -8,5 +8,6 @@ dist/
 .video-tmp/
 output/
 .Codex/
+.claude/
 .venv-tts/
 reels-voice/

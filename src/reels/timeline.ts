@@ -6,8 +6,6 @@ interface Cue {
   value: string;
 }
 
-const lead = 0.12;
-
 export function pageSeconds(page: string) {
   return Math.max(2.65, page.length / 12, page.split(/\s+/).length * 60 / 113);
 }
@@ -18,23 +16,24 @@ export function timeline(episode: ReelsEpisode, durations: Record<string, number
   let duration = 0;
   const shots = episode.beats.map((beat, i) => {
     const start = duration;
+    const lead = beat.mode === 'opening' ? 0 : 0.12;
     const clip = episode.silent ? 0 : durations[beat.id];
     const voice = Number.isFinite(clip) && clip > 0 ? clip : beat.fallbackDurationSec;
     if (!episode.silent && beat.bgm !== episode.beats[i - 1]?.bgm) cues.push({ t: start, type: 'bgm', value: beat.bgm });
     if (!episode.silent && beat.sfx) cues.push({ t: start, type: 'sfx', value: beat.sfx });
     if (!episode.silent) cues.push({ t: start + lead, type: 'voice', value: beat.id });
-    duration += lead + voice + beat.tailPauseSec;
+    duration += lead + voice + beat.tailPauseSec + (beat.cliffhanger?.extraSeconds ?? 0);
     let cursor = lead;
     const pageEnds = episode.silent
       ? beat.captions.map((page, j) => cursor += beat.captionDurationsSec?.[j] ?? pageSeconds(page))
       : [];
-    return { beat, start, end: duration, voice, pageEnds };
+    return { beat, start, end: duration, lead, voice, pageEnds };
   });
   function at(time: number) {
     const elapsed = Math.max(0, Math.min(time, duration));
     const next = shots.findIndex(s => elapsed < s.end);
     const beatIndex = next < 0 ? shots.length - 1 : next;
-    const { beat, start, end, voice, pageEnds } = shots[beatIndex];
+    const { beat, start, end, lead, voice, pageEnds } = shots[beatIndex];
     const local = elapsed - start;
     const page = pageEnds.findIndex(end => local < end);
     return {

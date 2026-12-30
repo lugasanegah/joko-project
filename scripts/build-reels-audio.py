@@ -29,7 +29,12 @@ import wave
 
 SAMPLE_RATE = 44100
 DEFAULT_GEMINI_VOICE = os.environ.get("REELS_GEMINI_VOICE", "Fenrir")
-GEMINI_TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
+GEMINI_TTS_MODELS = [
+    "gemini-3.8-flash-tts",
+    "gemini-3.8-flash-lite-tts",
+    "gemini-3.1-flash-tts-preview",
+    "gemini-2.5-flash-preview-tts",
+]
 DEFAULT_EDGE_VOICE = os.environ.get("REELS_EDGE_VOICE", "id-ID-ArdiNeural")
 
 # Dynamic acting styles for Gemini 3.8 Flash TTS (`speechMetadata.style`)
@@ -127,30 +132,28 @@ def synth_gemini_tts(
 ) -> str:
     style = custom_style or MOOD_STYLES.get(mood, MOOD_STYLES["misterius"])
     spoken_text = format_for_gemini_tts(text, mood)
-    payload = {
-        "contents": [
-            {
-                "role": "user",
-                "parts": [
-                    {
-                        "text": spoken_text,
-                        "speechMetadata": {"style": style},
-                    }
-                ],
-            }
-        ],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {"voiceName": voice_name}
-                }
-            },
-        },
-    }
-    raw_body = json.dumps(payload).encode("utf-8")
+    plain_text = sanitize_for_tts(text)
 
-    # Rotate starting model across beats to split free-tier RPM cleanly between flash & flash-lite
+    def make_body(model_name: str) -> bytes:
+        is_38 = model_name.startswith("gemini-3.8-")
+        part = (
+            {"text": spoken_text, "speechMetadata": {"style": style}}
+            if is_38
+            else {"text": plain_text}
+        )
+        return json.dumps({
+            "contents": [{"role": "user", "parts": [part]}],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {
+                    "voiceConfig": {
+                        "prebuiltVoiceConfig": {"voiceName": voice_name}
+                    }
+                },
+            },
+        }).encode("utf-8")
+
+    # Rotate starting model across beats to split free-tier RPM cleanly
     ordered_models = [
         GEMINI_TTS_MODELS[(model_offset + i) % len(GEMINI_TTS_MODELS)]
         for i in range(len(GEMINI_TTS_MODELS))
@@ -159,6 +162,7 @@ def synth_gemini_tts(
     last_err = ""
     for attempt in range(1, 6):
         for model in ordered_models:
+            raw_body = make_body(model)
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
                 f"{model}:generateContent?key={api_key}"
@@ -176,9 +180,17 @@ def synth_gemini_tts(
                 for p in parts:
                     inline = p.get("inlineData") or p.get("inline_data")
                     if inline and inline.get("data"):
-                        mime = inline.get("mimeType") or inline.get("mime_type", "audio/wav")
+                        mime = inline.get("mimeType") or inline.get("mime_type", "audio/L16;rate=24000")
                         audio_bytes = base64.b64decode(inline["data"])
-                        if "L16" in mime or "pcm" in mime.lower():
+                        has_container = (
+                            audio_bytes[:4] in (b"RIFF", b"fLaC", b"OggS")
+                            or audio_bytes[:3] == b"ID3"
+                            or audio_bytes[:2] == b"\xff\xfb"
+                        )
+                        if has_container:
+                            with open(dst_raw_wav, "wb") as f:
+                                f.write(audio_bytes)
+                        else:
                             sr = 24000
                             if "rate=" in mime:
                                 try:
@@ -190,9 +202,6 @@ def synth_gemini_tts(
                                 wf.setsampwidth(2)
                                 wf.setframerate(sr)
                                 wf.writeframes(audio_bytes)
-                        else:
-                            with open(dst_raw_wav, "wb") as f:
-                                f.write(audio_bytes)
                         return model
                 last_err = f"No audio inlineData from {model}"
             except urllib.error.HTTPError as e:
@@ -233,6 +242,10 @@ def generate_tts(episode_json: str, voice_dir: str, custom_voice_dir: str, edge_
     for idx, beat in enumerate(episode["beats"]):
         bid = beat["id"]
         text = beat["narration"]
+        if not text or not text.strip():
+            durations[bid] = 0.0
+            print(f"  [SILENT BEAT] {bid} (0.00s)")
+            continue
         mood = beat.get("voiceMood", "misterius")
         custom_style = beat.get("voiceStyle")
         dst_wav = os.path.join(voice_dir, f"{bid}.wav")

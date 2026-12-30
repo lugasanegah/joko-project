@@ -198,7 +198,8 @@ async function main() {
 
     console.log(`4/5 Capturing clean 9:16 Reels frames (${FPS}fps)...`);
     const limit = Math.ceil(episode.beats.reduce((sum, beat) =>
-      sum + Math.max(voiceDurations[beat.id] || 0, beat.fallbackDurationSec) + beat.tailPauseSec + 1, 0));
+      sum + Math.max(voiceDurations[beat.id] || 0, beat.fallbackDurationSec)
+        + beat.tailPauseSec + (beat.cliffhanger?.extraSeconds ?? 0) + 1, 0));
     const dt = 1 / FPS;
     let frameIndex = 0;
     let totalElapsed = 0;

@@ -17,7 +17,7 @@ export const STORY_DECK: StoryCard[] = [
     timeOfDay: 'pagi',
     prompt: 'Oyen mendekati bekal Joko. Gabah yang belum dijemur masih menumpuk di halaman.',
     leftChoice: {
-      label: 'Rawat Oyen dulu',
+      label: 'Rawat dan beri makan Oyen dulu',
       shortTag: 'Adopsi Oyen',
       statDelta: { rakyat: 8, chaos: 10, uang: -4 },
       flagDelta: { adoptedCat: true, savedVillage: true },
@@ -29,7 +29,7 @@ export const STORY_DECK: StoryCard[] = [
       heroPoseAfter: 'cheer',
     },
     rightChoice: {
-      label: 'Dahulukan jemuran',
+      label: 'Fokus jemuran gabah dulu',
       shortTag: 'Fokus Panen',
       statDelta: { uang: 12, rakyat: 4 },
       npcReactions: [

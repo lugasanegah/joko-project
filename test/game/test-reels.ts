@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { choiceCards } from '../../src/reels/choiceCards';
+import { choiceCards, choiceGlow } from '../../src/reels/choiceCards';
+import { openingMotion } from '../../src/reels/opening';
 import { assetsFor } from '../../src/reels/ReelsEngine';
 import { REELS_EPISODES } from '../../src/reels/episodes';
 import { actorMotion, spriteRect, spriteScale, stagePoint, stageGrid, soleInset } from '../../src/reels/motion';
@@ -49,7 +50,7 @@ test('audio and frames use identical timestamps across cuts, seeks and replay', 
     assert.ok(Math.abs(voices[i].t - t - 0.12) < 1e-8);
     assert.equal(clock.at(t + 0.01).beatId, b.id);
     assert.equal(clock.at(t + 2.13).speech, 1);
-    t += 2.12 + b.tailPauseSec;
+    t += 2.12 + b.tailPauseSec + (b.cliffhanger ? 10 : 0);
   }
   assert.equal(clock.at(t + 1).done, true);
   assert.equal(clock.at(t + 1).progress, 1);
@@ -59,6 +60,44 @@ test('audio and frames use identical timestamps across cuts, seeks and replay', 
 
 const silent = REELS_EPISODES.pematang;
 
+test('the six-second title leads into planting without retiming the story or the vote', () => {
+  const [intro, first, ...rest] = silent.beats;
+  const clock = timeline(silent);
+  const story = timeline({ ...silent, beats: [first, ...rest] });
+  assert.equal(silent.seriesTitle, 'JOKO SI PETANI SOLO');
+  assert.equal(silent.episodeTitle, 'Di Ujung Pematang');
+  assert.equal(intro.mode, 'opening');
+  assert.equal(intro.narration, '');
+  assert.deepEqual(intro.captions, []);
+  assert.equal(clock.at(5.999).beatId, 'pembuka');
+  assert.equal(clock.at(6).beatId, 'awal');
+  assert.equal(clock.at(6).local, 0);
+  assert.equal(intro.camera[1], first.camera[0]);
+  assert.equal(intro.daylight, first.daylight);
+  assert.deepEqual(actorMotion(intro.actors[0], clock.at(5.999)), actorMotion(first.actors[0], clock.at(6)));
+  assert.ok(Math.abs(clock.duration - story.duration - 6) < 1e-6);
+  story.starts.forEach((start, i) => assert.ok(Math.abs(clock.starts[i + 1] - start - 6) < 1e-6));
+  assert.equal(timeline(episode).at(0).beatId, 'ep01_karcis');
+  const files = assetsFor({ ...silent, beats: [intro] });
+  assert.ok(files.has('layer-mid-village.png') && files.has('layer-far-sky.jpg'));
+});
+
+test('opening camera crosses the flash once and settles before the first caption', () => {
+  const cut = openingMotion(4.62);
+  assert.equal(cut.flash, 1);
+  assert.ok(cut.landed);
+  assert.equal(openingMotion(3.4).dive, 0);
+  assert.equal(openingMotion(5).flash, 0);
+  assert.equal(openingMotion(6).settle, 0);
+  let previous = openingMotion(0);
+  for (let i = 1; i <= 144; i++) {
+    const frame = openingMotion(i / 24);
+    assert.ok(frame.dive >= previous.dive && frame.settle <= previous.settle);
+    if (frame.landed !== previous.landed) assert.ok(frame.flash > 0.9 && previous.flash > 0.9);
+    previous = frame;
+  }
+});
+
 test('silent reel uses caption timing, ignores voice metadata and emits no audio cues', () => {
   const clock = timeline(silent, { awal: 0.1, bertiga: 150 });
   assert.equal(silent.silent, true);
@@ -67,6 +106,10 @@ test('silent reel uses caption timing, ignores voice metadata and emits no audio
   assert.ok(clock.duration > 220);
   for (const [i, b] of silent.beats.entries()) {
     assert.equal(b.captions.join(' '), b.narration);
+    if (b.mode === 'opening') {
+      assert.equal(clock.at(clock.starts[i]).page, undefined);
+      continue;
+    }
     let t = clock.starts[i] + 0.12;
     for (const [page, s] of b.captions.entries()) {
       const seconds = Math.max(2.65, s.length / 12, s.split(/\s+/).length * 60 / 113) / 1.1;
@@ -82,7 +125,8 @@ test('silent reel uses caption timing, ignores voice metadata and emits no audio
     for (const a of b.actors) if (a.arrival) assert.ok(a.arrival < b.fallbackDurationSec, b.id);
   }
   assert.equal(clock.at(clock.duration).done, true);
-  assert.equal(clock.at(-1).page, 0);
+  assert.equal(clock.at(-1).elapsed, 0);
+  assert.equal(clock.at(clock.starts[1]).page, 0);
 });
 
 test('Pematang sprites and cutscene are loaded only for their own episode', () => {
@@ -157,7 +201,8 @@ test('head widths stay registered across seated, standing and walking poses', ()
     ['sepi', 'joko', 193, 186, false],
     ['laras', 'karto', 229, 182, false],
     ['laras', 'joko', 229, 186, false],
-    ['laras', 'laras', 261, 180, false],
+    ['laras', 'laras', 265, 180, false],
+    ['lambai', 'laras', 261, 180, false],
     ['laras', 'laras', 158, 180, true],
     ['rantang', 'karto', 210, 182, true],
     ['rawat', 'karto', 302, 182, false],
@@ -169,6 +214,24 @@ test('head widths stay registered across seated, standing and walking poses', ()
     const width = head * spriteScale(a, walk ? a.walk! : a.pose, 0);
     assert.ok(Math.abs(width - expected) < expected * 0.05, sceneId + ' ' + who);
   }
+});
+
+test('Laras looks down at seated Joko through the greeting and keeps her level gaze when he stands', () => {
+  const pose = (id: string) => scene(id).actors.find(a => a.who === 'laras')!;
+  const down = 'reels/laras-tatap-joko-v3.png';
+  for (const id of ['laras', 'heran', 'malu']) {
+    const actor = pose(id);
+    assert.equal(actor.pose, down);
+    assert.equal(actor.left, true);
+    assert.ok(actor.x > scene(id).actors.find(a => a.who === 'joko')!.x);
+  }
+  const arrival = pose('laras');
+  assert.equal(actorMotion(arrival, { local: 0, progress: 0 }).file, arrival.walk);
+  assert.equal(actorMotion(arrival, { local: arrival.arrival!, progress: 0.3 }).file, down);
+  assert.equal(pose('heran').frames!.at(-1)![1], pose('malu').frames![0][1]);
+  assert.equal(pose('malu').frames!.at(-1)![1], 0);
+  for (const id of ['lambai', 'minggu']) assert.equal(pose(id).pose, 'reels/laras-pematang.png');
+  assert.ok(!assetsFor(episode).has(down));
 });
 
 test('walk cycles land on a rest pose and reproduce after scrubbing', () => {
@@ -211,11 +274,33 @@ test('barn dialogue stays indoors on both sides of the Oyen illustration', () =>
   assert.deepEqual(indoor.map(b => b.id), ['jerami', 'mpus', 'oyen', 'pangku', 'gurau']);
   const files = assetsFor(silent);
   assert.ok(files.has('reels/dalam-lumbung-v3.png'));
-  assert.ok(!files.has('layer-mid-village.png') && !files.has('layer-far-sky.jpg'));
   assert.ok(!assetsFor(episode).has('reels/dalam-lumbung-v3.png'));
   const interiorOnly = assetsFor({ ...silent, beats: indoor });
+  assert.ok(!interiorOnly.has('layer-mid-village.png') && !interiorOnly.has('layer-far-sky.jpg'));
   assert.ok(!interiorOnly.has('layer-foreground.png') && !interiorOnly.has('layer-sawah-depan.png'));
   assert.equal(scene('ikut').location, 'jemuran');
+});
+
+test('Joko then Karto tilt down as Oyen emerges and keep watching him when called', () => {
+  const shot = scene('mpus');
+  const duration = 0.12 + shot.fallbackDurationSec + shot.tailPauseSec;
+  const pairAt = (seconds: number) => shot.actors.slice(0, 2).map(a =>
+    actorMotion(a, { local: seconds, progress: seconds / duration }));
+  const neutral = scene('jerami').actors;
+  const down = 'reels/tatap-jerami-v1.png';
+  const files = assetsFor({ ...silent, beats: [shot] });
+  for (const actor of neutral) assert.ok(files.has(actor.pose));
+  assert.ok(files.has(down) && !files.has(scene('gurau').actors[0].pose));
+  assert.deepEqual(pairAt(2.5).map(a => a.file), neutral.map(a => a.pose));
+  assert.deepEqual(pairAt(3).map(a => a.file), [neutral[0].pose, down]);
+  assert.deepEqual(pairAt(3.5).map(a => [a.file, a.frame]), [[down, 5], [down, 2]]);
+  for (const [i, actor] of scene('oyen').actors.slice(0, 2).entries()) {
+    assert.equal(actor.x, neutral[i].x);
+    assert.equal(shot.actors[i].x, actor.x);
+    assert.equal(actor.pose, down);
+    assert.equal(pairAt(duration)[i].frame, actor.frames![0][1]);
+    assert.equal(pairAt(0)[i].file, neutral[i].pose);
+  }
 });
 
 test('Oyen leaves the barn with Joko before the choice, with no premature adoption', () => {
@@ -411,7 +496,41 @@ test('weekly cuts change the crop between shots and leave the narration running'
   }
 });
 
-test('Reels endings show two illustrated choices in deck order above the player controls', () => {
+test('the closing vote adds ten seconds without delaying narration or repeating audio', () => {
+  for (const ep of [silent, episode]) {
+    const last = ep.beats.at(-1)!;
+    const clock = timeline(ep, { [last.id]: 4 });
+    const start = clock.starts.at(-1)!;
+    const original = 0.12 + (ep.silent ? 9 : 4) + last.tailPauseSec;
+    assert.ok(Math.abs(clock.duration - start - original - 10) < 1e-6);
+    assert.equal(clock.at(clock.duration - 0.01).beatId, last.id);
+    assert.equal(clock.at(start + original).speech, 1);
+    assert.ok(clock.cues.every(cue => cue.t < start + original));
+  }
+});
+
+test('card light alternates evenly, ends neutral and locks to the preview selection', () => {
+  for (const duration of [19.68, 16.77]) {
+    let balance = 0;
+    for (let i = 0; i <= 100; i++) {
+      const time = i * duration / 100;
+      const left = choiceGlow(1, time, duration);
+      const right = choiceGlow(2, time, duration);
+      assert.ok(left >= 0 && left <= 1 && right >= 0 && right <= 1);
+      assert.equal(left * right, 0);
+      balance += left - right;
+      assert.equal(choiceGlow(1, time, duration, 2), 0);
+      assert.equal(choiceGlow(2, time, duration, 2), 1);
+    }
+    assert.ok(Math.abs(balance) < 1e-6);
+    assert.ok(choiceGlow(1, 0.6, duration) > 0.95);
+    assert.ok(choiceGlow(2, 1.8, duration) > 0.95);
+    assert.equal(choiceGlow(1, duration, duration), 0);
+    assert.equal(choiceGlow(2, duration, duration), 0);
+  }
+});
+
+test('Reels use the original cards in deck order and invite numbered comments', () => {
   for (const ep of [silent, episode]) {
     const last = ep.beats.at(-1)!;
     const vote = last.cliffhanger!;
@@ -420,14 +539,15 @@ test('Reels endings show two illustrated choices in deck order above the player 
     const all = assetsFor(ep);
     const before = assetsFor({ ...ep, beats: opening });
     assert.deepEqual(choiceCards.map(c => [c.number, vote[c.label]]), [[1, vote.leftLabel], [2, vote.rightLabel]]);
-    assert.equal(new Set(vote.art).size, 2);
-    assert.match(vote.ctaLine, /1 atau 2 di komentar/);
+    assert.deepEqual(choiceCards.map(card => card.back), ['tarot-back-left.png', 'tarot-back-right.png']);
+    assert.equal(vote.ctaLine, 'Ketik comment 1 atau 2');
     for (const card of choiceCards) {
       assert.ok(all.has(card.back) && !before.has(card.back));
-      assert.ok(all.has(vote.art[card.number - 1]));
+      const png = readFileSync('public/assets/hd-pixel/' + card.back);
+      assert.ok(Math.abs(card.h - card.w * png.readUInt32BE(20) / png.readUInt32BE(16)) < 1);
       assert.ok(card.x > 0 && card.x + card.w <= 960);
       assert.ok(card.y > stageGrid.vote && card.y + card.h < 1450);
-      assert.ok(card.h > card.w);
+      assert.ok(card.w >= 1080 * 0.40, 'each choice fills at least 40% of the reel width');
     }
     const [left, right] = choiceCards;
     assert.ok(left.x + left.w < right.x);
