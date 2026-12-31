@@ -97,11 +97,11 @@ Generate a 1:1 square crisp 2x2 grid character sprite sheet in high-craft 32-bit
 Strictly crisp pixel art, NO text, NO labels, NO grid lines, NO ground shadow, pure flat #FF00FF background only.
 ```
 
-### B3. `raw-assets/npc-sheet-3-street.png` *(Bang Jago, Mbah Karto & Si Mpus, Raka Mahasiswa, Netizen +62)*
+### B3. `raw-assets/npc-sheet-3-street.png` *(Bang Sura, Mbah Karto & Si Mpus, Raka Mahasiswa, Netizen +62)*
 ```text
 Generate a 1:1 square crisp 2x2 grid character sprite sheet in high-craft 32-bit pixel art matching "A Space for the Unbound" chibi indie proportions (2.5-head-tall, dark purplish-brown outlines, warm shading) on a 100% flat solid bright MAGENTA chroma-key background (#FF00FF) with ZERO ground shadows, ZERO grid lines, and generous empty magenta space around each character.
 4 distinct Indonesian characters facing slightly left (one per quadrant, full body standing):
-- Top-left (Bang Jago): Tough yet charismatic Solo market thug (34), spiky hair, bandana tied on forehead, sleeveless dark denim vest showing arm tattoos, gold chain, rugged grin with fists ready.
+- Top-left (Bang Sura): Tough yet charismatic Solo market thug (34), spiky hair, bandana tied on forehead, sleeveless dark denim vest showing arm tattoos, gold chain, rugged grin with fists ready.
 - Top-right (Mbah Karto & Si Mpus): Wise eccentric Javanese village elder (70), white mustache, traditional Javanese blangkon hat, lurik striped shirt, wooden walking cane, with a cute chubby orange tabby cat sitting right at his feet.
 - Bottom-left (Raka): Passionate Indonesian university student activist (22), wearing a bright mustard-yellow university almamater blazer jacket over white t-shirt, holding a megaphone raised high.
 - Bottom-right (Netizen +62): Trendy chaotic Indonesian internet commenter character, wearing a cyan-dark oversized hoodie, cool sunglasses, holding a glowing smartphone in one hand and giving a cheeky thumbs-up.
@@ -208,7 +208,7 @@ Scene: Warm romantic golden-hour twilight on a Solo rice paddy embankment. Young
 ### D2. `public/assets/hd-pixel/cs03-preman-pasar.jpg`
 ```text
 Vertical 3:4 dramatic 32-bit pixel art 1-on-1 cutscene illustration matching "A Space for the Unbound".
-Scene: Tense rain-soaked night confrontation outside a Solo rice warehouse. Joko stands defiantly on the left in wet work clothes with clenched fists and fiery determined eyes, facing tough tattooed market thug Bang Jago (headband, denim vest, menacing smirk) and dark shadowed thugs holding wooden clubs on the right under a flickering yellow streetlamp. Rain streaks, puddle reflections, dramatic warm-vs-cool lighting. Strictly NO text, NO UI.
+Scene: Tense rain-soaked night confrontation outside a Solo rice warehouse. Joko stands defiantly on the left in wet work clothes with clenched fists and fiery determined eyes, facing tough tattooed market thug Bang Sura (headband, denim vest, menacing smirk) and dark shadowed thugs holding wooden clubs on the right under a flickering yellow streetlamp. Rain streaks, puddle reflections, dramatic warm-vs-cool lighting. Strictly NO text, NO UI.
 ```
 
 ### D3. `public/assets/hd-pixel/cs04-nikah-laras.jpg`
@@ -281,7 +281,7 @@ Top row (left to right):
 Bottom row (left to right):
 5. Sleek silver-and-blue USB flash drive with tiny glowing LED (Flashdisk Bukti KPK)
 6. Shiny vintage red bicycle bell and small framed trophy photo (Kenangan Dika)
-7. Rugged bronze-and-black street gang emblem badge with lightning motif (Lencana Bang Jago)
+7. Rugged bronze-and-black street gang emblem badge with lightning motif (Lencana Bang Sura)
 8. Gleaming golden Garuda emblem lapel pin (Pin Garuda Istana)
 Strictly crisp pixel art with dark purplish-brown outlines, NO text, NO labels, pure flat #FF00FF background only.
 ```

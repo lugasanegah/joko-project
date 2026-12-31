@@ -1,10 +1,7 @@
-import { STORY_DECK } from '../story/deck';
-import { choicePrompt } from './choiceCards';
 import { plantingSpot } from './paddy';
 import { pageSeconds } from './timeline';
 import type { ReelsActorSpec, ReelsBeat, ReelsEpisode } from './episodes';
 
-const first = STORY_DECK.find(c => c.id === 'act1_s1_warisan_bapak')!;
 const readingRate = 1.1;
 const field = 'Pematang Lawu';
 const barn = 'Lumbung desa';
@@ -71,9 +68,15 @@ function watchingOyen(target: 'emerging' | 'floor' | 'lap', karto: Track, joko: 
     beforeReaction: target === 'emerging' ? { pose: actor.pose, frame: 0, untilSec: actor.who === 'joko' ? 2.85 : 3.3 } : undefined,
   }));
 }
-const father: ReelsActorSpec = { who: 'bapak', x: 748, pose: 'reels/bapak-chibi-v4.png' };
 const watch: ReelsActorSpec = { who: 'joko', x: 425, pose: 'reels/jaga-joko-v2.png', frames: still };
 const companion: ReelsActorSpec = { ...cat, x: 617, frames: [[0, 4]] };
+function sunset(joko: Track, karto: Track): ReelsActorSpec[] {
+  return [
+    { who: 'joko', pose: 'reels/joko-liontin.png', x: 390, frames: joko },
+    { who: 'karto', pose: 'reels/ep02-panen.png', x: 790, left: true, frames: karto },
+    { ...companion, x: 575, frames: [[0, 4], [0.48, 7], [0.64, 4]] },
+  ];
+}
 
 function line(id: string, text: string, actors: ReelsActorSpec[], camera: [number, number],
   options: Partial<ReelsBeat> = {}): ReelsBeat {
@@ -97,19 +100,17 @@ export const pematang: ReelsEpisode = {
       { mode: 'opening', sceneLabel: 'Pembuka', daylight: 'morning', fallbackDurationSec: 6, tailPauseSec: 0 }),
     line('awal', 'Baru tiga rumpun padi yang ditanam Joko pagi itu,|dan ia sudah dua kali menoleh ke ujung pematang.',
       [plant], [-0.68, 0.15], { sceneLabel: 'Di Ujung Pematang', daylight: 'morning' }),
-    line('bapak', 'Biasanya, dari sanalah terdengar suara Bapak.|Kalau jarak antarbibit terlalu rapat|sedikit saja, Bapak pasti sudah menegurnya.',
-      [father, planting([[0, 7], [0.21, 6], [0.36, 5], [0.41, 4], [0.46, 3], [0.52, 4], [0.59, 5], [0.67, 6], [0.82, 7]])], [0.15, 0.58], { daylight: 'morning', effect: 'memory', voiceMood: 'sedih' }),
-    line('sunyi', 'Pagi itu, yang terdengar cuma gemericik air.',
-      [planting([[0, 7], [0.57, 6], [0.78, 5]])], [0.58, 0.79], { daylight: 'morning', effect: 'ripples', tailPauseSec: 2, voiceMood: 'sedih' }),
-    line('sepi', 'Sudah beberapa bulan sejak Bapak meninggal.|Selama itu pula, sawah kecil|di belakang rumah mereka dibiarkan kosong.',
-      [rest], [0.79, -0.32], { daylight: 'morning', prop: 'seedlings', voiceMood: 'sedih' }),
-    line('sendiri', 'Hari ini, untuk pertama kalinya,|Joko memberanikan diri|menggarapnya sendirian.',
+    line('sunyi', 'Ia menunggu bunyi tongkat Mbah Karto.|Tapi yang terdengar cuma gemericik air.',
+      [planting([[0, 7], [0.57, 6], [0.78, 5]])], [0.15, 0.79], { daylight: 'morning', effect: 'ripples' }),
+    line('sepi', 'Sejak kecil, Joko hidup tanpa bapaknya.|Mbah Karto yang membesarkannya|dan mengajarinya menanam padi.',
+      [rest], [0.79, -0.32], { daylight: 'morning', prop: 'seedlings' }),
+    line('sendiri', 'Ada satu pesan Mbah yang paling ia ingat.|“Kasih jarak, Le.|Padi juga butuh ruang buat tumbuh.”',
       [planting([[0, 6], [0.17, 5], [0.27, 4], [0.34, 3], [0.45, 4], [0.55, 5], [0.63, 6], [0.82, 7]])], [-0.32, -0.6]),
     line('bibit', 'Ia memandangi ketiga rumpun tadi.|Lalu dicabutnya yang di tengah.|Terlalu rapat, memang.', [planting([[0, 7], [0.12, 6], [0.31, 5], [0.39, 4], [0.48, 3], [0.55, 2], [0.62, 1], [0.79, 0], [0.91, 1]])], [-0.6, 0.02]),
-    line('rantang', 'Menjelang siang, terdengar bunyi|ketukan tongkat di pematang.|Mbah Karto datang membawa rantang.',
+    line('rantang', 'Menjelang siang, barulah terdengar|ketukan tongkat di pematang.|Mbah Karto datang membawa rantang.',
       [planting([[0, 1], [0.08, 2], [0.14, 3], [0.21, 4], [0.3, 5], [0.34, 6], [0.39, 7], [0.68, 6], [0.74, 7]]),
         { ...elder, enter: 1260, arrival: 4.2, walk: 'reels/langkah-karto-v2.png', stride: step, frames: [[0, 0], [0.69, 1], [0.78, 2], [0.91, 1]] }], [0.02, 0.44], { daylight: 'noon' }),
-    line('rawat', 'Sejak Joko tinggal sendirian,|Mbah Karto yang merawatnya.|Hampir tiap hari Mbah datang|dengan alasan yang sama.',
+    line('rawat', 'Setiap kali Joko bertanya kenapa Mbah|repot-repot mengantar makan ke sawah,|jawabannya selalu sama.',
       [planting([[0, 7], [0.24, 6], [0.41, 7], [0.74, 6], [0.8, 7]]), elder], [0.44, 0.08], { daylight: 'noon' }),
     line('nasi', 'Katanya, Mbah kebanyakan masak nasi lagi.', pair(), [0.08, -0.37], { ...lunch, voiceMood: 'lucu' }),
     line('ikan', 'Anehnya, ikan gorengnya selalu pas dua potong.|Satu untuk Joko, satu untuk Mbah.', pair(), [-0.37, -0.65], { ...lunch, voiceMood: 'lucu' }),
@@ -176,13 +177,19 @@ export const pematang: ReelsEpisode = {
     line('sayang', 'Di telapak tangan Joko tak ada lagi ikan.|Oyen tetap menyundulkan kepalanya ke situ.',
       [{ ...watch, frames: [[0, 0], [0.12, 1], [0.36, 2], [0.63, 3], [0.92, 2]] },
         { ...companion, frames: [[0, 4], [0.46, 5], [0.58, 6], [0.71, 5], [0.83, 6], [0.93, 5]] }], [0.14, -0.24], yard),
-    line('sisa', 'Matahari mulai rendah.|Beberapa karung gabah masih menunggu giliran.|Saat Joko hendak bangkit, Oyen mengeong lagi.',
+    line('sisa', 'Menjelang magrib, Mbah memanggil Joko.|“Ayo pulang, Le. Kucingmu juga diajak.”',
       [{ ...watch, frames: [[0, 2], [0.09, 1], [0.19, 0], [0.71, 1]] },
         { ...companion, frames: [[0, 5], [0.12, 4], [0.41, 7], [0.73, 4]] }], [-0.24, -0.44], yard),
-    line('pilih', 'Apa yang sebaiknya Joko lakukan dulu?', [{ ...watch, frames: [[0, 1], [0.5, 0], [0.75, 1]] },
-      { ...companion, frames: [[0, 4], [0.3, 7], [0.6, 4]] }], [-0.44, -0.62],
-      { ...yard, mode: 'cliffhanger', fallbackDurationSec: 9, voiceMood: 'epik',
-        cliffhanger: { leftLabel: first.leftChoice.label, rightLabel: first.rightChoice.label,
-          ...choicePrompt } }),
+    line('kalung', 'Saat Joko bangkit, liontin biru di lehernya|terayun keluar dari balik baju.',
+      sunset([[0, 0], [0.2, 1], [0.56, 2]], [[0, 5], [0.26, 4], [0.55, 6]]), [-0.44, 0.18], yard),
+    line('besok', 'Mbah, besok aku mau jual beras|ke Pasar Solo. Mau titip apa?',
+      sunset([[0, 2], [0.09, 1]], [[0, 6]]), [0.18, 0.34], { ...yard, speaker: 'joko' }),
+    line('simpan', 'Kalau ke pasar, selipkan kalung itu|ke balik bajumu, Le.',
+      sunset([[0, 1], [0.47, 2]], [[0, 6], [0.19, 7], [0.8, 6]]), [0.34, 0.12], { ...yard, speaker: 'karto', voiceMood: 'tegang' }),
+    line('copet', 'Kenapa, Mbah? Takut dicopet?',
+      sunset([[0, 2], [0.16, 1], [0.78, 3]], [[0, 6]]), [0.12, -0.08], { ...yard, speaker: 'joko', tailPauseSec: 0.9 }),
+    line('pesan', 'Mbah takut ada yang mengenalinya, Le.', [], [-0.08, 0.4],
+      { ...yard, speaker: 'karto', mode: 'cutscene', illustration: 'reels/kalung-senja.png',
+        effect: 'blackout', voiceMood: 'misterius', tailPauseSec: 2 }),
   ],
 };

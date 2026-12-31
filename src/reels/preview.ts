@@ -4,7 +4,7 @@ import type { ReelsEngine } from './ReelsEngine';
 async function soundtrack(reels: ReelsEngine) {
   if (reels.episode.silent) return;
   const { id, beats } = reels.episode;
-  const path = '/reels/' + id;
+  const path = '/reels/' + (reels.episode.soundtrackId ?? id);
   const response = await fetch(path + '.json', { cache: 'no-cache' });
   if (!response.ok) return;
   const { durations, narration, version, pauses } = await response.json();
@@ -47,12 +47,14 @@ export async function startPreview(reels: ReelsEngine, canvas: HTMLCanvasElement
   const [audio] = await Promise.all([soundtrack(reels).catch(() => undefined), reels.ready()]);
   const params = new URLSearchParams(location.search);
   reels.showGrid = !clean && params.get('grid') === '1';
-  const scene = params.get('scene');
+  const requested = params.get('scene');
+  const scene = requested === 'pilih' ? 'kalung' : requested;
   const start = reels.episode.beats.findIndex(b => b.id === scene);
   let position = reels.starts[start] ?? 0;
   const showChoices = clean ? undefined : installChoices(reels, canvas, render);
   function render() {
     const frame = reels.seek(position);
+    bar.classList.toggle('reel-quiet', !paused && reels.episode.beats[frame.beatIndex].mode === 'intertitle');
     showChoices?.(frame.beatIndex === frame.totalBeats - 1);
   }
   let paused = false;
@@ -73,6 +75,7 @@ export async function startPreview(reels: ReelsEngine, canvas: HTMLCanvasElement
     if (paused && position >= reels.duration) restart();
     paused = !paused;
     play.textContent = paused ? 'Putar' : 'Jeda';
+    render();
     if (audible && audio) {
       if (paused) audio.pause();
       else if (hasAudioAtPosition()) void audio.play().catch(mute);
@@ -130,10 +133,17 @@ export async function startPreview(reels: ReelsEngine, canvas: HTMLCanvasElement
     scenes.add(new Option('Ke adegan…', ''));
     for (const [id, label] of Object.entries({
       pembuka: 'Pembuka',
-      awal: 'Menanam padi', bapak: 'Kenangan Bapak', sunyi: 'Gemericik air', sepi: 'Joko beristirahat', bibit: 'Jarak bibit', rantang: 'Rantang', lurus: 'Kepala miring', laras: 'Laras tiba',
+      awal: 'Menanam padi', sunyi: 'Gemericik air', sepi: 'Joko beristirahat', bibit: 'Jarak bibit', rantang: 'Rantang', lurus: 'Kepala miring', laras: 'Laras tiba',
       malu: 'Tatapan Laras', bertiga: 'Duduk bertiga', sapa: 'Sapaan Laras', minggu: 'Minggu pertama', tumbuh: 'Padi tumbuh',
       panen: 'Panen', jerami: 'Suara dari jerami', mpus: 'Oyen keluar dari jerami',
-      pangku: 'Pangkuan Joko', gurau: 'Gurauan Mbah', ikut: 'Ke halaman', jemur: 'Menjaga gabah', sayang: 'Oyen manja', pilih: 'Pilihan',
+      pangku: 'Pangkuan Joko', gurau: 'Gurauan Mbah', ikut: 'Ke halaman', jemur: 'Menjaga gabah', sayang: 'Oyen manja',
+      sisa: 'Menjelang pulang', kalung: 'Kalung Joko', pesan: 'Peringatan Mbah',
+      kebakaran: 'Rumah terbakar', sawah: 'Panen bersama Mbah', darmi: 'Bu Darmi di pasar', goda: 'Gurauan Joko',
+      sura: 'Bang Sura datang', mendekat: 'Sura mendekati lapak', pukul: 'Pukulan Sura',
+      benturan: 'Benturan di meja', putus: 'Kalung terlepas', liontin: 'Sura memungut kalung',
+      lambang: 'Isi liontin', surono: 'Nama bapak Joko', kabur: 'Sura meninggalkan pasar',
+      luka: 'Laras merawat Joko', rahasia: 'Rahasia Laras',
+      telepon: 'Telepon Bang Sura', mustahil: 'Jawaban terakhir',
     })) {
       const index = reels.episode.beats.findIndex(b => b.id === id);
       if (index >= 0) scenes.add(new Option(label, String(reels.starts[index])));
@@ -147,7 +157,12 @@ export async function startPreview(reels: ReelsEngine, canvas: HTMLCanvasElement
     };
     bar.append(scenes);
   }
-  if (!clean) canvas.after(bar);
+  if (!clean) {
+    canvas.after(bar);
+    canvas.addEventListener('click', () => {
+      if (bar.classList.contains('reel-quiet')) play.click();
+    });
+  }
   function frame(now: number) {
     if (!paused) {
       position = audible && audio && !audio.ended && hasAudioAtPosition()

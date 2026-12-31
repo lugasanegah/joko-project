@@ -11,7 +11,7 @@ import { timeline, weekShot } from '../../src/reels/timeline';
 import { GOLDEN_FULL_CHOICES } from '../../src/story/StoryManager';
 import { STORY_DECK } from '../../src/story/deck';
 
-const episode = REELS_EPISODES.ep01;
+const episode = REELS_EPISODES.pasar;
 const { beats } = episode;
 
 test('teaser follows the opening choices and leaves the market conflict unresolved', () => {
@@ -60,7 +60,19 @@ test('audio and frames use identical timestamps across cuts, seeks and replay', 
 
 const silent = REELS_EPISODES.pematang;
 
-test('the six-second title leads into planting without retiming the story or the vote', () => {
+test('the first episode is Pematang, with the old market teaser available separately', () => {
+  const first = REELS_EPISODES.ep01;
+  assert.equal(first.partNumber, 1);
+  assert.equal(first.id, 'ep01');
+  assert.equal(first.episodeTitle, 'Di Ujung Pematang');
+  assert.equal(first.beats, silent.beats);
+  assert.equal(first.silent, true);
+  assert.equal(episode.id, 'pasar');
+  assert.equal(episode.partNumber, 0);
+  assert.equal(episode.soundtrackId, 'ep01');
+});
+
+test('the six-second title leads into planting without retiming the story', () => {
   const [intro, first, ...rest] = silent.beats;
   const clock = timeline(silent);
   const story = timeline({ ...silent, beats: [first, ...rest] });
@@ -173,7 +185,7 @@ test('Karto leads, Joko copies, Laras greets the next day and Oyen waits for har
   const ids = silent.beats.map(b => b.id);
   assert.equal(new Set(ids).size, ids.length);
   let last = -1;
-  for (const id of ['miring', 'meniru', 'laras', 'bertiga', 'sapa', 'lambai', 'minggu', 'panen', 'jerami', 'mpus', 'pangku', 'gurau', 'ikut', 'jemur', 'sayang', 'sisa', 'pilih']) {
+  for (const id of ['miring', 'meniru', 'laras', 'bertiga', 'sapa', 'lambai', 'minggu', 'panen', 'jerami', 'mpus', 'pangku', 'gurau', 'ikut', 'jemur', 'sayang', 'sisa', 'kalung', 'pesan']) {
     const i = ids.indexOf(id);
     assert.ok(i > last, id);
     last = i;
@@ -185,11 +197,233 @@ test('Karto leads, Joko copies, Laras greets the next day and Oyen waits for har
   assert.equal(shot('sapa').daylight, 'morning');
   assert.ok(shot('lambai').actors.some(a => a.who === 'laras' && a.frames!.length > 3));
   assert.equal(silent.beats.find(b => b.actors.some(a => a.who === 'oyen'))?.id, 'mpus');
-  const vote = shot('pilih').cliffhanger!;
-  const first = STORY_DECK.find(c => c.id === 'act1_s1_warisan_bapak')!;
-  assert.deepEqual([vote.leftLabel, vote.rightLabel], [first.leftChoice.label, first.rightChoice.label]);
 });
 
+test('the serial replaces voting with a visible pendant and Karto’s warning', () => {
+  for (const ep of [silent, REELS_EPISODES.ep01, REELS_EPISODES.pematang_voice, REELS_EPISODES.ep02]) {
+    assert.ok(ep.beats.every(b => !b.cliffhanger && b.mode !== 'cliffhanger'));
+    for (const card of choiceCards) assert.ok(!assetsFor(ep).has(card.back));
+    assert.doesNotMatch(ep.beats.map(b => b.narration).join(' '), /komentar|pilih satu|Bang Jago/i);
+  }
+  const ending = silent.beats.at(-1)!;
+  const j = silent.beats.find(b => b.id === 'kalung')!.actors.find(a => a.who === 'joko')!;
+  assert.equal(j.pose, 'reels/joko-liontin.png');
+  assert.ok(j.frames!.some(([, f]) => f === 2));
+  assert.equal(ending.effect, 'blackout');
+  assert.equal(ending.speaker, 'karto');
+  assert.match(ending.narration, /mengenalinya/);
+  assert.equal(ending.illustration, 'reels/kalung-senja.png');
+});
+
+test('EP02 opens in the rain with two anonymous silhouettes, then jumps forward twenty years', () => {
+  const ep = REELS_EPISODES.ep02;
+  const scenes = ep.beats.slice(0, 4);
+  assert.equal(scenes[0].id, 'kebakaran');
+  assert.deepEqual(scenes.map(b => [b.speaker, b.narration]), [
+    ['priaMisterius', 'Anaknya?'],
+    ['priaKedua', 'Masih di dalam, Pak.'],
+    ['priaMisterius', 'Pastikan besok hanya ada satu nama yang diberitakan.'],
+    [undefined, 'Terdengar tangis seorang anak.'],
+  ]);
+  for (const [i, b] of scenes.entries()) {
+    assert.equal(b.location, 'kebakaran');
+    assert.match(b.sceneLabel, /Solo.*20 tahun lalu/);
+    assert.ok(!b.daylight && !b.prop);
+    assert.deepEqual(b.actors.map(a => a.who), ['priaMisterius', 'priaKedua']);
+    assert.ok(b.actors[0].x < b.actors[1].x);
+    assert.ok(b.actors[0].frames!.every(([, n]) => n < 2));
+    assert.ok(b.actors[1].frames!.every(([, n]) => n >= 2 && n < 4));
+    if (i) assert.equal(scenes[i - 1].zoom![1], b.zoom![0]);
+  }
+  const files = assetsFor({ ...ep, beats: scenes });
+  assert.deepEqual([...files].sort(), ['reels/ep02-rumah-terbakar.png', 'reels/ep02-siluet.png']);
+  for (const file of files) assert.ok(!assetsFor(silent).has(file));
+  assert.equal(scenes.at(-1)!.effect, 'cutToBlack');
+  assert.equal(ep.beats[4].id, 'sawah');
+  assert.match(ep.beats[4].sceneLabel, /20 tahun kemudian/i);
+  const jump = timeline(ep).starts[4];
+  assert.ok(jump >= 11 && jump <= 14);
+});
+
+test('EP02 follows the locket from the field to Sura and brings Laras in after the confrontation', () => {
+  const ep = REELS_EPISODES.ep02;
+  const shots = ep.beats;
+  assert.equal(ep.partNumber, 2);
+  assert.ok(ep.silent);
+  assert.deepEqual(timeline(ep).cues, []);
+  assert.deepEqual([...new Set(shots.map(b => b.location))], ['kebakaran', 'sawah', 'pasar']);
+  const ids = shots.map(b => b.id);
+  assert.equal(new Set(ids).size, ids.length);
+  const order = ['sawah', 'darmi', 'sura', 'mendekat', 'tagih', 'tolak', 'pukul', 'benturan', 'putus', 'jatuh',
+    'liontin', 'lambang', 'nama', 'surono', 'pergi', 'kabur', 'tolong', 'kembali', 'luka', 'rahasia'];
+  order.forEach((id, i) => assert.ok(ids.indexOf(id) > (i ? ids.indexOf(order[i - 1]) : -1), id));
+  assert.ok(!shots.slice(0, ids.indexOf('luka')).some(b => b.actors.some(a => a.who === 'laras')));
+  assert.equal(shots[ids.indexOf('jatuh')].speaker, 'anakBuah');
+  assert.equal(shots[ids.indexOf('liontin')].actors.find(a => a.who === 'sura')!.frames![0][1], 2);
+  for (const file of assetsFor(ep)) assert.ok(existsSync('public/assets/hd-pixel/' + file), file);
+  for (const b of shots) {
+    assert.equal(b.narration, b.captions.join(' '));
+    assert.ok(!b.speaker || b.actors.some(a => a.who === b.speaker)
+      || (b.illustration === 'reels/ep02-telepon-sura.png' && b.speaker === 'sura'), b.id);
+    for (const a of b.actors) {
+      const png = readFileSync('public/assets/hd-pixel/' + a.pose);
+      const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+      assert.ok(spriteScale(a, a.pose, h) > 0);
+      for (const [, index] of a.frames ?? []) {
+        const r = spriteRect(a.pose, index, w, h);
+        assert.ok(r.sy + r.h <= h && r.floor <= r.h && r.pivot < r.w, a.pose);
+      }
+    }
+  }
+});
+
+test('EP02 stages the rice stall and changes the sellers’ expressions as the joking stops', () => {
+  const ep = REELS_EPISODES.ep02;
+  const files = assetsFor(ep);
+  for (const name of ['pasar-solo', 'lapak-beras', 'joko-pasar', 'darmi-pasar', 'lambang-buka']) {
+    const file = 'reels/ep02-' + name + '.png';
+    assert.ok(files.has(file), file);
+    for (const other of [silent, episode]) assert.ok(!assetsFor(other).has(file), file);
+  }
+  for (const file of ['prop-karung-beras.png', 'reels/lapak.png', 'npc-jago-walk.png',
+    'bg-pasar-solo-revisi.jpg', 'reels/ep02-lambang.png']) assert.ok(!files.has(file), file);
+  const actor = (id: string, who: string) => ep.beats.find(b => b.id === id)!.actors.find(a => a.who === who)!;
+  const last = (id: string, who: string) => actor(id, who).frames!.at(-1)![1];
+  assert.equal(last('nikah', 'joko'), 2);
+  assert.equal(last('goda', 'darmi'), 3);
+  assert.equal(last('mendekat', 'darmi'), 4);
+  assert.equal(last('tolak', 'joko'), 7);
+  assert.equal(last('putus', 'darmi'), 6);
+  assert.equal(last('tolong', 'darmi'), 7);
+  for (const id of ['goda', 'mendekat', 'putus', 'tolong']) {
+    const d = actor(id, 'darmi');
+    assert.equal(d.left, d.x > actor(id, 'joko').x);
+  }
+});
+
+test('Sura and his companion walk in from the right with eight registered steps each', () => {
+  const ep = REELS_EPISODES.ep02, clock = timeline(ep);
+  const i = ep.beats.findIndex(b => b.id === 'mendekat');
+  const actors = ep.beats[i].actors;
+  for (const who of ['sura', 'anakBuah']) {
+    const a = actors.find(a => a.who === who)!;
+    assert.ok(a.left && a.walk && a.enter! > a.x);
+    const png = readFileSync('public/assets/hd-pixel/' + a.walk);
+    const at = (t: number) => stagePoint(a, actors, clock.at(clock.starts[i] + t), stageGrid.floor, 0);
+    const first = at(1);
+    const steps = new Set<number>();
+    for (let j = 1; j < 80; j++) {
+      const pt = at(a.arrival! * j / 80);
+      assert.equal(pt.file, a.walk);
+      assert.equal(pt.y, stageGrid.floor);
+      const r = spriteRect(pt.file, pt.frame!, png.readUInt32BE(16), png.readUInt32BE(20));
+      assert.ok(r.floor > 0 && r.floor <= r.h && r.pivot > 0 && r.pivot < r.w);
+      if (pt.x < 1080) steps.add(pt.frame!);
+    }
+    assert.equal(steps.size, 8);
+    assert.equal(at(a.arrival! + 0.01).file, a.pose);
+    assert.deepEqual(at(1), first);
+  }
+});
+
+test('Sura recognises Surono and calls off the collection before leaving', () => {
+  const shots = REELS_EPISODES.ep02.beats;
+  const reaction = shots.slice(shots.findIndex(b => b.id === 'surono'), shots.findIndex(b => b.id === 'kabur'));
+  assert.deepEqual(reaction.map(b => b.speaker), ['joko', 'sura', 'anakBuah', 'sura']);
+  assert.match(reaction[1].narration, /Surono/);
+  assert.match(reaction[2].narration, /uang/);
+  assert.match(reaction[3].narration, /jangan sentuh/i);
+  assert.equal(reaction[3].pendant, 'return');
+  assert.deepEqual(reaction.map(b => b.actors.find(a => a.who === 'sura')!.left), [true, true, true, false]);
+  const exit = shots.find(b => b.id === 'kabur')!;
+  assert.equal(exit.illustration, 'reels/ep02-keluar-pasar.png');
+  assert.match(exit.narration, /menyodorkan uang.*berjalan tanpa menoleh/);
+});
+
+test('EP02 shows the table injuring Joko after the punch and keeps him down until help arrives', () => {
+  const { beats } = REELS_EPISODES.ep02;
+  const index = (id: string) => beats.findIndex(b => b.id === id);
+  const cuts = beats.filter(b => b.mode === 'cutscene' && b.sceneLabel === 'Pasar Solo');
+  assert.deepEqual(cuts.map(b => b.id), ['sura', 'pukul', 'benturan', 'lambang', 'kabur']);
+  assert.equal(new Set(cuts.map(b => b.illustration)).size, cuts.length);
+  for (const b of cuts) {
+    assert.ok(b.illustration && !b.prop && !b.pendant && !b.actors.length, b.id);
+    assert.ok(b.fallbackDurationSec > 2, b.id);
+  }
+  const punch = beats[index('pukul')];
+  const impact = beats[index('benturan')];
+  assert.equal(punch.illustration, 'reels/ep02-pukulan-bersih.png');
+  assert.match(punch.narration, /Bang Sura.*Joko.*terpental/i);
+  assert.doesNotMatch(punch.narration, /luka|darah/i);
+  assert.equal(impact.illustration, 'reels/ep02-sudut-meja.png');
+  assert.match(impact.narration, /pipi.*sudut meja.*darah/i);
+  assert.equal(index('benturan'), index('pukul') + 1);
+  assert.equal(index('putus'), index('benturan') + 1);
+  assert.equal(index('kabur'), index('pergi') + 1);
+  const poses = new Set<number>();
+  for (const b of beats.slice(index('putus'), index('kembali'))) {
+    if (b.mode === 'cutscene') continue;
+    const joko = b.actors.find(a => a.who === 'joko')!;
+    assert.equal(joko.pose, 'reels/ep02-tersungkur.png', b.id);
+    for (const [, frame] of joko.frames!) poses.add(frame);
+  }
+  assert.deepEqual([...poses].sort(), [0, 1, 2, 3]);
+});
+
+test('the anonymous call holds on Sura until the final confession on black', () => {
+  const ep = REELS_EPISODES.ep02;
+  const start = ep.beats.findIndex(b => b.id === 'telepon');
+  assert.ok(start > ep.beats.findIndex(b => b.id === 'rahasia'));
+  const call = ep.beats.slice(start, -1);
+  assert.deepEqual(call.map(b => b.speaker ?? b.offscreenSpeaker), [
+    'sura', 'Suara di telepon', 'sura', 'Suara di telepon', 'sura', 'Suara di telepon',
+  ]);
+  for (const [i, beat] of call.entries()) {
+    assert.equal(beat.mode, 'cutscene');
+    assert.equal(beat.illustration, 'reels/ep02-telepon-sura.png');
+    assert.equal(beat.actors.length, 0);
+    assert.ok(!beat.prop && !beat.pendant);
+    if (i) assert.equal(beat.zoom![0], call[i - 1].zoom![1]);
+  }
+  assert.equal(call.at(-1)!.narration, 'Nggak mungkin, Sura…');
+  const last = ep.beats.at(-1)!;
+  assert.equal(last.mode, 'intertitle');
+  assert.equal(last.narration, 'Aku sendiri yang menguburnya.');
+  assert.equal(last.offscreenSpeaker, call.at(-1)!.offscreenSpeaker);
+  assert.ok(!last.illustration && !last.cliffhanger && !last.actors.length && !last.prop);
+  assert.equal(assetsFor({ ...ep, beats: [last] }).size, 0);
+});
+
+test('EP02 keeps the pause and the final line on the playback clock, including on seek', () => {
+  const ep = REELS_EPISODES.ep02;
+  const clock = timeline(ep);
+  const cut = clock.starts.at(-1)!;
+  assert.equal(clock.at(cut - 0.01).beatId, 'mustahil');
+  assert.equal(clock.at(cut).beatId, 'kubur');
+  assert.equal(clock.at(cut + 1.79).speech, 0);
+  assert.ok(clock.at(cut + 1.81).speech > 0);
+  assert.ok(clock.at(cut + 5.19).speech < 1);
+  assert.equal(clock.at(cut + 5.21).speech, 1);
+  assert.ok(clock.duration - cut >= 6.2);
+  assert.equal(clock.at(cut + 0.5).speech, 0);
+});
+
+test('the same pendant is concealed, dropped, picked up by Sura and returned exactly once', () => {
+  const beats = REELS_EPISODES.ep02.beats;
+  const hidden = beats.find(b => b.id === 'sembunyi')!.actors[0];
+  assert.equal(hidden.pose, 'reels/joko-liontin.png');
+  assert.equal(hidden.frames!.at(-1)![1], 0);
+  assert.deepEqual(beats.filter(b => b.pendant).map(b => [b.id, b.pendant]), [
+    ['putus', 'fall'], ['jatuh', 'floor'], ['pergi', 'return'], ['tolong', 'floor'],
+  ]);
+  for (const b of beats) {
+    const holdsPendant = b.actors.some(a => a.who === 'sura' && a.frames?.some(([, frame]) =>
+      a.pose === 'reels/ep02-reaksi-liontin.png' ? frame < 3 : frame === 2));
+    if (holdsPendant) assert.equal(b.pendant, undefined, b.id);
+    assert.ok(b.captions.length, b.id);
+    assert.equal(b.captionDurationsSec!.reduce((a, n) => a + n, 0), b.fallbackDurationSec);
+  }
+});
 
 const scene = (id: string) => silent.beats.find(b => b.id === id)!;
 
@@ -197,7 +431,6 @@ test('head widths stay registered across seated, standing and walking poses', ()
   // Source widths measured without the lifted hand, cane, straw hat or seedlings.
   for (const [sceneId, who, head, expected, walk] of [
     ['awal', 'joko', 202, 186, false],
-    ['bapak', 'bapak', 594, 187, false],
     ['sepi', 'joko', 193, 186, false],
     ['laras', 'karto', 229, 182, false],
     ['laras', 'joko', 229, 186, false],
@@ -303,18 +536,17 @@ test('Joko then Karto tilt down as Oyen emerges and keep watching him when calle
   }
 });
 
-test('Oyen leaves the barn with Joko before the choice, with no premature adoption', () => {
+test('Oyen follows Joko out of the barn before the necklace reveal', () => {
   assert.equal(scene('pangku').illustration, 'reels/pangku-oyen-v2.png');
   assert.ok(scene('gurau').actors.some(a => a.who === 'oyen' && a.lap));
   const arrival = scene('ikut').actors;
   assert.ok(arrival[0].arrival! < arrival[1].arrival!);
-  for (const id of ['jemur', 'sayang', 'sisa', 'pilih']) {
+  for (const id of ['jemur', 'sayang', 'sisa']) {
     const b = scene(id);
     assert.equal(b.location, 'jemuran');
     assert.deepEqual(b.actors.map(a => [a.who, a.x]), arrival.map(a => [a.who, a.x]));
-    assert.equal(Boolean(b.cliffhanger), id === 'pilih');
   }
-  assert.match(scene('sisa').narration, /karung gabah/);
+  assert.match(scene('sisa').narration, /Mbah/);
 });
 
 test('the same three roots carry into two foreground rows until harvest', () => {
@@ -358,21 +590,20 @@ test('harvest leaves short stems at the bundle through the shot of Mbah Karto', 
   assert.ok(!riceClumps(0, 1, scene('tumbuh').harvestX).some(t => t.cut));
 });
 
-test('Bapak is present only in the memory, water marks the same field in the present', () => {
-  const fatherScenes = silent.beats.filter(b => b.actors.some(a => a.who === 'bapak'));
-  assert.deepEqual(fatherScenes.map(b => b.id), ['bapak']);
-  assert.equal(scene('bapak').effect, 'memory');
+test('Joko waits for Karto in the present and has lived apart from his father since childhood', () => {
+  for (const ep of [silent, REELS_EPISODES.ep01, REELS_EPISODES.pematang_voice]) {
+    const text = ep.beats.map(b => b.narration).join(' ');
+    assert.match(text, /sejak kecil/i);
+    assert.match(text, /Mbah Karto yang membesarkan/i);
+    assert.doesNotMatch(text, /meninggal|sejak Joko tinggal sendirian|suara Bapak/i);
+    assert.ok(!ep.beats.some(b => b.id === 'bapak' || b.effect === 'memory' || b.actors.some(a => a.who === 'bapak')));
+    assert.ok(!assetsFor(ep).has('reels/bapak-chibi-v4.png'));
+    assert.deepEqual(ep.beats.slice(0, 4).map(b => b.id), ['pembuka', 'awal', 'sunyi', 'sepi']);
+  }
   assert.equal(scene('sunyi').effect, 'ripples');
   assert.deepEqual(scene('sunyi').actors.map(a => a.who), ['joko']);
-  assert.equal(scene('bapak').camera[1], scene('sunyi').camera[0]);
-  assert.equal(scene('bapak').actors.find(a => a.who === 'joko')!.frames!.at(-1)![1], scene('sunyi').actors[0].frames![0][1]);
-  const father = fatherScenes[0].actors.find(a => a.who === 'bapak')!;
-  assert.equal(father.pose, 'reels/bapak-chibi-v4.png');
-  assert.ok(!assetsFor(episode).has(father.pose));
-  const png = readFileSync('public/assets/hd-pixel/' + father.pose);
-  const h = png.readUInt32BE(20);
-  const visibleHeight = (h - 130) * spriteScale(father, father.pose, h);
-  assert.ok(visibleHeight > 330 && visibleHeight < 400);
+  assert.equal(scene('awal').camera[1], scene('sunyi').camera[0]);
+  assert.equal(scene('awal').actors[0].frames!.at(-1)![1], scene('sunyi').actors[0].frames![0][1]);
 });
 
 test('Joko and Karto look at the one cat on Joko’s lap for the entire joke', () => {
@@ -446,7 +677,7 @@ test('standing pairs share their ground and crown lines across the week cuts', (
 });
 
 test('all Reels poses use a shared footing during walks, pans, cuts and replay', () => {
-  for (const ep of [silent, episode]) {
+  for (const ep of [silent, episode, REELS_EPISODES.ep02]) {
     const clock = timeline(ep);
     for (const [i, beat] of ep.beats.entries()) {
       const ground = beat.cliffhanger ? stageGrid.vote : stageGrid.floor;
@@ -496,17 +727,15 @@ test('weekly cuts change the crop between shots and leave the narration running'
   }
 });
 
-test('the closing vote adds ten seconds without delaying narration or repeating audio', () => {
-  for (const ep of [silent, episode]) {
-    const last = ep.beats.at(-1)!;
-    const clock = timeline(ep, { [last.id]: 4 });
-    const start = clock.starts.at(-1)!;
-    const original = 0.12 + (ep.silent ? 9 : 4) + last.tailPauseSec;
-    assert.ok(Math.abs(clock.duration - start - original - 10) < 1e-6);
-    assert.equal(clock.at(clock.duration - 0.01).beatId, last.id);
-    assert.equal(clock.at(start + original).speech, 1);
-    assert.ok(clock.cues.every(cue => cue.t < start + original));
-  }
+test('the archived teaser vote still has its ten second buffer', () => {
+  const last = episode.beats.at(-1)!;
+  const clock = timeline(episode, { [last.id]: 4 });
+  const start = clock.starts.at(-1)!;
+  const original = 0.12 + (episode.silent ? 9 : 4) + last.tailPauseSec;
+  assert.ok(Math.abs(clock.duration - start - original - 10) < 1e-6);
+  assert.equal(clock.at(clock.duration - 0.01).beatId, last.id);
+  assert.equal(clock.at(start + original).speech, 1);
+  assert.ok(clock.cues.every(cue => cue.t < start + original));
 });
 
 test('card light alternates evenly, ends neutral and locks to the preview selection', () => {
@@ -530,26 +759,24 @@ test('card light alternates evenly, ends neutral and locks to the preview select
   }
 });
 
-test('Reels use the original cards in deck order and invite numbered comments', () => {
-  for (const ep of [silent, episode]) {
-    const last = ep.beats.at(-1)!;
-    const vote = last.cliffhanger!;
-    const opening = ep.beats.slice(0, -1);
-    assert.ok(opening.every(b => !b.cliffhanger));
-    const all = assetsFor(ep);
-    const before = assetsFor({ ...ep, beats: opening });
-    assert.deepEqual(choiceCards.map(c => [c.number, vote[c.label]]), [[1, vote.leftLabel], [2, vote.rightLabel]]);
-    assert.deepEqual(choiceCards.map(card => card.back), ['tarot-back-left.png', 'tarot-back-right.png']);
-    assert.equal(vote.ctaLine, 'Ketik comment 1 atau 2');
-    for (const card of choiceCards) {
-      assert.ok(all.has(card.back) && !before.has(card.back));
-      const png = readFileSync('public/assets/hd-pixel/' + card.back);
-      assert.ok(Math.abs(card.h - card.w * png.readUInt32BE(20) / png.readUInt32BE(16)) < 1);
-      assert.ok(card.x > 0 && card.x + card.w <= 960);
-      assert.ok(card.y > stageGrid.vote && card.y + card.h < 1450);
-      assert.ok(card.w >= 1080 * 0.40, 'each choice fills at least 40% of the reel width');
-    }
-    const [left, right] = choiceCards;
-    assert.ok(left.x + left.w < right.x);
+test('the archived teaser uses the original cards in deck order and invites numbered comments', () => {
+  const last = episode.beats.at(-1)!;
+  const vote = last.cliffhanger!;
+  const opening = episode.beats.slice(0, -1);
+  assert.ok(opening.every(b => !b.cliffhanger));
+  const all = assetsFor(episode);
+  const before = assetsFor({ ...episode, beats: opening });
+  assert.deepEqual(choiceCards.map(c => [c.number, vote[c.label]]), [[1, vote.leftLabel], [2, vote.rightLabel]]);
+  assert.deepEqual(choiceCards.map(card => card.back), ['tarot-back-left.png', 'tarot-back-right.png']);
+  assert.equal(vote.ctaLine, 'Ketik comment 1 atau 2');
+  for (const card of choiceCards) {
+    assert.ok(all.has(card.back) && !before.has(card.back));
+    const png = readFileSync('public/assets/hd-pixel/' + card.back);
+    assert.ok(Math.abs(card.h - card.w * png.readUInt32BE(20) / png.readUInt32BE(16)) < 1);
+    assert.ok(card.x > 0 && card.x + card.w <= 960);
+    assert.ok(card.y > stageGrid.vote && card.y + card.h < 1450);
+    assert.ok(card.w >= 1080 * 0.40, 'each choice fills at least 40% of the reel width');
   }
+  const [left, right] = choiceCards;
+  assert.ok(left.x + left.w < right.x);
 });

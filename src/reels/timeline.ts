@@ -16,7 +16,7 @@ export function timeline(episode: ReelsEpisode, durations: Record<string, number
   let duration = 0;
   const shots = episode.beats.map((beat, i) => {
     const start = duration;
-    const lead = beat.mode === 'opening' ? 0 : 0.12;
+    const lead = beat.leadSec ?? (beat.mode === 'opening' ? 0 : 0.12);
     const clip = episode.silent ? 0 : durations[beat.id];
     const voice = Number.isFinite(clip) && clip > 0 ? clip : beat.fallbackDurationSec;
     if (!episode.silent && beat.bgm !== episode.beats[i - 1]?.bgm) cues.push({ t: start, type: 'bgm', value: beat.bgm });

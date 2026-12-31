@@ -1,11 +1,13 @@
 import { pematang } from './pematang';
+import { pasarSolo } from './pasarSolo';
 import { choicePrompt } from './choiceCards';
 import type { BgmTrack } from '../audio/SoundEngine';
 import { STORY_DECK } from '../story/deck';
 import { ACT1_DIALOGUES } from '../story/dialogues/act1';
 
-export type Location = 'sawah' | 'lumbung' | 'dalam_lumbung' | 'kampung' | 'senja' | 'pasar' | 'jemuran';
-export type Actor = 'bapak' | 'joko' | 'karto' | 'oyen' | 'darmi' | 'laras' | 'sura';
+export type Location = 'sawah' | 'lumbung' | 'dalam_lumbung' | 'kampung' | 'senja' | 'pasar' | 'jemuran' | 'kebakaran';
+export type Actor = 'bapak' | 'joko' | 'karto' | 'oyen' | 'darmi' | 'laras' | 'sura' | 'anakBuah'
+  | 'priaMisterius' | 'priaKedua';
 export type Mood = 'misterius' | 'hangat' | 'lucu' | 'romantis' | 'sedih' | 'tegang' | 'epik';
 
 export interface ReelsActorSpec {
@@ -26,17 +28,20 @@ export interface ReelsBeat {
   id: string;
   location: Location;
   sceneLabel: string;
-  mode: 'opening' | 'hook' | 'stage' | 'cutscene' | 'cliffhanger';
+  mode: 'opening' | 'hook' | 'stage' | 'cutscene' | 'cliffhanger' | 'intertitle';
   narration: string;
   captions: string[];
   captionDurationsSec?: number[];
   voiceMood: Mood;
   speaker?: Actor;
+  offscreenSpeaker?: string;
   actors: ReelsActorSpec[];
   camera: [number, number];
+  zoom?: [number, number];
   bgm: BgmTrack;
   sfx?: 'cutscene_dung' | 'npc_notice' | 'card_swipe';
   fallbackDurationSec: number;
+  leadSec?: number;
   tailPauseSec: number;
   illustration?: string;
   growth?: number;
@@ -49,16 +54,18 @@ export interface ReelsBeat {
     daylight: 'morning' | 'noon' | 'evening';
   };
   harvestX?: number;
-  effect?: 'memory' | 'ripples';
+  effect?: 'memory' | 'ripples' | 'blackout' | 'cutToBlack';
+  pendant?: 'fall' | 'floor' | 'return';
   daylight?: 'morning' | 'noon' | 'evening';
   lunch?: number;
-  prop?: 'book' | 'ticket' | 'straw' | 'rice' | 'seedlings' | 'crookedRows';
+  prop?: 'book' | 'ticket' | 'straw' | 'rice' | 'riceStall' | 'seedlings' | 'crookedRows';
   cliffhanger?: { leftLabel: string; rightLabel: string; ctaLine: string; extraSeconds: number };
 }
 
 export interface ReelsEpisode {
   id: string;
   partNumber: number;
+  soundtrackId?: string;
   silent?: boolean;
   seriesTitle: string;
   episodeTitle: string;
@@ -87,8 +94,9 @@ function shot(id: string, location: Location, sceneLabel: string, narration: str
 }
 
 // Teaser, then the right-hand choices at S01–S03. Stop BEFORE resolving S04.
-const episode: ReelsEpisode = {
-  id: 'ep01', partNumber: 1, seriesTitle: pematang.seriesTitle, episodeTitle: 'Harga Sebuah Lapak',
+// The archived teaser still uses its original audio filenames and cue IDs.
+const marketTeaser: ReelsEpisode = {
+  id: 'pasar', soundtrackId: 'ep01', partNumber: 0, seriesTitle: pematang.seriesTitle, episodeTitle: 'Harga Sebuah Lapak',
   beats: [
     shot('karcis', 'pasar', 'Pasar Solo', 'Sudah bayar. Kenapa masih diusir?', 2.5, 'tegang',
       [joko(303, 'joko-petani-talk.png', 559), { ...sura, x: 800, height: 606 }], [-0.58, 0.45],
@@ -144,7 +152,9 @@ const episode: ReelsEpisode = {
 };
 
 export const REELS_EPISODES: Record<string, ReelsEpisode> = {
-  ep01: episode,
+  ep01: { ...pematang, id: 'ep01' },
+  ep02: pasarSolo,
+  pasar: marketTeaser,
   pematang,
   pematang_voice: { ...pematang, id: 'pematang_voice', silent: false },
 };

@@ -294,6 +294,10 @@ body.reels-mode .stage-wrapper {
   display: flex;
   gap: 6px;
 }
+.reel-controls.reel-quiet:not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
 .reel-controls button {
   font: 600 clamp(11px, 1.55dvh, 15px) system-ui, sans-serif;
   color: #fff5da;

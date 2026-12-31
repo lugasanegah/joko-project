@@ -6,6 +6,7 @@ import { timeline, weekShot, type Frame } from './timeline';
 import { drawOpening, openingMotion } from './opening';
 
 const sets = {
+  kebakaran: 'reels/ep02-rumah-terbakar.png',
   jemuran: 'reels/halaman-jemur-v2.png',
   dalam_lumbung: 'reels/dalam-lumbung-v3.png',
   sawah: 'bg-sawah-garap.jpg', senja: 'bg-sawah-senja.jpg', kampung: 'bg-kampung-tetangga.jpg',
@@ -15,6 +16,8 @@ const foreground = 'layer-foreground.png';
 const fronds = 'layer-sawah-depan.png';
 const village = 'layer-mid-village.png';
 const stall = 'reels/lapak.png';
+const soloMarket = 'reels/ep02-pasar-solo.png';
+const riceStall = 'reels/ep02-lapak-beras.png';
 const hay = 'reels/jerami.png';
 const sacks = 'prop-karung-beras.png';
 const book = 'item-buku_bapak.png';
@@ -23,6 +26,8 @@ const lunch = 'reels/bekal-pematang.png';
 const scene = 'cs01-laras-senja.jpg';
 const names: Record<Actor, string> = {
   bapak: 'Bapak', joko: 'Joko', karto: 'Mbah Karto', darmi: 'Bu Darmi', laras: 'Laras', sura: 'Bang Sura', oyen: 'Oyen',
+  anakBuah: 'Anak buah Sura',
+  priaMisterius: 'Pria misterius', priaKedua: 'Pria kedua',
 };
 const gold = '#ffda82';
 const white = '#fff8e5';
@@ -34,13 +39,16 @@ const memoryWeight = (frame: Frame) => ease(Math.min(frame.progress, 1 - frame.p
 export function assetsFor(episode: ReelsEpisode) {
   const files = new Set<string>();
   for (const b of episode.beats) {
+    if (b.mode === 'intertitle') continue;
     if (b.mode === 'opening') {
       files.add(sets.lumbung);
       files.add(village);
     }
-    files.add(b.illustration ?? (b.mode === 'cutscene' ? scene : sets[b.location]));
-    if (b.location === 'pasar') files.add(stall);
-    else if (b.location !== 'dalam_lumbung') { files.add(foreground); files.add(fronds); }
+    files.add(b.illustration ?? (b.mode === 'cutscene' ? scene : b.prop === 'riceStall' ? soloMarket : sets[b.location]));
+    if (b.location === 'pasar') {
+      if (b.mode !== 'cutscene') files.add(b.prop === 'riceStall' ? riceStall : stall);
+    }
+    else if (b.location !== 'dalam_lumbung' && b.location !== 'kebakaran') { files.add(foreground); files.add(fronds); }
     if (b.location === 'lumbung') files.add(village);
     if (b.lunch) files.add(lunch);
     if (b.cliffhanger) {
@@ -135,6 +143,36 @@ export class ReelsEngine {
   }
 
   private paint(beat: ReelsBeat, f: Frame) {
+    if (beat.mode === 'intertitle') {
+      const c = this.ctx;
+      c.save();
+      c.fillStyle = '#000';
+      c.fillRect(0, 0, 1080, 1920);
+      if (f.speech > 0 && f.speech < 1) {
+        c.textBaseline = 'middle';
+        const speaker = beat.speaker ? names[beat.speaker] : beat.offscreenSpeaker;
+        const centerY = speaker ? 1000 : 960;
+        if (speaker) {
+          c.textAlign = 'center';
+          this.text(speaker.toUpperCase(), 540, 852, 40, gold);
+        }
+        // Anchor each complete line before revealing its letters, even after a seek.
+        c.textAlign = 'left';
+        c.font = '900 70px Arial, sans-serif';
+        const lines = this.balancedLines(beat.narration);
+        const elapsed = f.local - (beat.leadSec ?? 0) - (speaker ? 0.15 : 0);
+        let remaining = Math.floor(elapsed * 26);
+        for (let i = 0; i < lines.length && remaining > 0; i++) {
+          const line = lines[i];
+          const x = 540 - c.measureText(line).width / 2;
+          const y = centerY + (i - (lines.length - 1) / 2) * 88;
+          this.text(line.slice(0, remaining), x, y, 70, '#fff');
+          remaining -= line.length + 1;
+        }
+      }
+      c.restore();
+      return;
+    }
     if (beat.mode === 'opening') {
       const motion = openingMotion(f.local);
       if (motion.landed) this.stage(beat, f, motion.settle);
@@ -153,7 +191,9 @@ export class ReelsEngine {
     const p = ease(f.progress);
     const pan = mix(b.camera[0], b.camera[1], p);
     const market = b.location === 'pasar';
+    const atStall = b.prop === 'riceStall';
     const indoors = b.location === 'dalam_lumbung';
+    const fire = b.location === 'kebakaran';
     const final = b.mode === 'cliffhanger';
     const close = b.mode === 'cutscene';
     const ground = final ? stageGrid.vote : stageGrid.floor;
@@ -161,26 +201,49 @@ export class ReelsEngine {
     c.fillRect(0, 0, 1080, 1920);
     c.save();
     // Use the same lens at both sides of a continuous dialogue cut.
-    const zoom = b.mode === 'hook' ? 1.03 - 0.03 * p
+    const zoom = b.zoom ? mix(b.zoom[0], b.zoom[1], f.progress)
+      : b.mode === 'hook' ? 1.03 - 0.03 * p
       : b.mode === 'cutscene' ? 1 + 0.055 * p
-      : 1 + (pan + 1) * (market ? 0.054 : 0.046);
+      : 1 + (pan + 1) * (atStall ? 0.025 : market ? 0.054 : 0.046);
     c.translate(540, ground + settle * 174);
     c.scale(1 + settle * 0.09, 1 + settle * 0.09);
     c.scale(zoom, zoom);
     c.translate(-540, -ground);
 
     if (close) {
-      if (b.illustration) this.image(b.illustration, 540, 1440, 1440);
-      else this.image(scene, 540 - pan * 65, 1480, 1550);
+      if (b.illustration) {
+        this.image(b.illustration, 540, 1440, 1440);
+        if (b.illustration === 'reels/kalung-senja.png') {
+          // One sunset reflection on the upper rim, in the same camera space as the art.
+          const glint = Math.sin(Math.PI * Math.min(1, f.local / 1.25)) ** 2;
+          c.save();
+          c.translate(373, 1131);
+          c.globalAlpha = glint;
+          c.shadowColor = gold;
+          c.shadowBlur = 22;
+          c.fillStyle = white;
+          c.fillRect(-2, -29 * glint, 4, 58 * glint);
+          c.fillRect(-19 * glint, -2, 38 * glint, 4);
+          c.restore();
+        }
+      } else this.image(scene, 540 - pan * 65, 1480, 1550);
     } else {
       const barn = b.location === 'lumbung';
       const alley = b.location === 'kampung';
       const h = barn ? 2100 : alley ? 1680 : 1520;
       const top = alley ? -164 : final ? ground - 1079 : -30;
-      this.image(sets[b.location], 540 - pan * (barn ? 22 : 52), h + top, h);
-      if (!indoors) this.sky(t, pan, market);
+      this.image(atStall ? soloMarket : sets[b.location], 540 - pan * (barn ? 22 : 52), h + top, h);
+      if (fire) {
+        this.firelight(t, pan);
+        this.rain(t, pan, false);
+      } else if (!indoors) this.sky(t, pan, market);
       if (barn) this.image(village, 540 - pan * 75, 1620, 2270);
-      if (market) this.image(stall, 440 - pan * 138, final ? ground + 178 : 1240, 1300);
+      if (atStall) {
+        const x = 155 - pan * 78, y = ground - 85;
+        this.groundShadow(x, y - 8, 242, 38);
+        // The sack rests 69 source pixels above the bottom of the transparent sheet.
+        this.image(riceStall, x, y + 69 * 340 / 1096, 340);
+      } else if (market) this.image(stall, 440 - pan * 138, final ? ground + 178 : 1240, 1300);
       if (b.prop === 'rice' || b.prop === 'ticket') {
         this.image(sacks, 165 - pan * 78, ground - 15, 215);
       }
@@ -190,6 +253,8 @@ export class ReelsEngine {
       const rows = b.prop === 'crookedRows' ? lunchRows(pan) : [];
       for (const shoot of rows) if (shoot.y <= ground) this.drawShoot(shoot, t);
       for (const actor of b.actors) this.actor(actor, b, shot.motion, ground, pan);
+      if (fire) this.rain(t, pan, true);
+      if (b.pendant) this.pendant(b.pendant, f.local, ground, pan);
       for (const shoot of rows) if (shoot.y > ground) this.drawShoot(shoot, t);
       if (b.location === 'sawah') {
         if (growth !== undefined) {
@@ -225,8 +290,11 @@ export class ReelsEngine {
       light.addColorStop(0.46, sky + '99');
       light.addColorStop(0.64, glow + '78');
       light.addColorStop(1, tint);
+      c.save();
+      if (atStall) c.globalAlpha = 0.25;
       c.fillStyle = light;
       c.fillRect(0, 0, 1080, 1920);
+      c.restore();
       const previous = this.episode.beats[f.beatIndex - 1];
       const next = this.episode.beats[f.beatIndex + 1];
       const flash = b.weeks ? shot.flash : previous?.weeks ? 0.94 * (1 - ease(f.local / 0.18))
@@ -237,7 +305,8 @@ export class ReelsEngine {
         c.fillStyle = '#ffedbc';
         c.fillRect(0, 0, 1080, 1920);
         c.restore();
-      } else if (!b.weeks && previous && !previous.weeks && (previous.illustration || previous.daylight !== b.daylight) && f.local < 0.85) {
+      } else if (b.pendant !== 'fall' && !b.weeks && previous && !previous.weeks
+        && (previous.illustration || previous.daylight !== b.daylight) && f.local < 0.85) {
         c.save();
         c.globalAlpha = 0.68 * (1 - ease(f.local / 0.85));
         c.fillStyle = glow;
@@ -248,10 +317,10 @@ export class ReelsEngine {
     this.fade(final ? 830 : b.illustration ? 1220 : 1000, final ? 1150 : 1430, market ? '#241325' : '#21162c');
     c.save();
     c.globalAlpha = 0.66;
-    if (market) {
+    if (market && !close && !atStall) {
       this.image(sacks, 70 - pan * 192, 2075, 714);
       this.image(sacks, 1070 - pan * 175, 1970, 571, true);
-    } else if (!indoors) {
+    } else if (!market && !indoors && !fire) {
       this.image(foreground, 540 - pan * 165, 1975, 621);
       this.image(fronds, 510 - pan * 245 + 23 * Math.sin(t * 1.3), 1845, 562);
       this.grass(t, pan);
@@ -259,8 +328,8 @@ export class ReelsEngine {
     c.restore();
     this.fade(b.illustration ? 1250 : 1070, b.illustration ? 1380 : 1280, '#100e20', 0.51);
     this.fade(1680, 1920, '#100e20', 0.7);
-    this.fade(final ? 480 : b.mode === 'hook' ? 790 : 635, 0, '#191127');
-    this.dust(t, pan, b.location === 'senja');
+    this.fade(final ? 480 : fire ? 365 : b.mode === 'hook' ? 790 : 635, 0, '#191127');
+    if (!fire) this.dust(t, pan, b.location === 'senja');
     if (b.effect === 'memory') {
       // Desaturate the composited scene, leaving captions and progress in full colour.
       c.save();
@@ -277,6 +346,97 @@ export class ReelsEngine {
       c.restore();
     }
     if (b.mode !== 'opening') this.titles(b, f);
+    if (f.local < 0.65 && this.episode.beats[f.beatIndex - 1]?.effect === 'cutToBlack') {
+      c.save();
+      c.globalAlpha = 1 - ease(f.local / 0.65);
+      c.fillStyle = '#050410';
+      c.fillRect(0, 0, 1080, 1920);
+      c.restore();
+    }
+    if (b.effect === 'blackout' || b.effect === 'cutToBlack') {
+      c.save();
+      const elapsed = f.local - f.duration + b.tailPauseSec;
+      c.globalAlpha = b.effect === 'cutToBlack' ? Number(elapsed >= 0) : ease(elapsed / 1.15);
+      c.fillStyle = '#050410';
+      c.fillRect(0, 0, 1080, 1920);
+      c.restore();
+    }
+  }
+
+  // Both layers run on episode time so dialogue changes and scrubbing preserve the storm.
+  private rain(t: number, pan: number, near: boolean) {
+    const c = this.ctx;
+    c.save();
+    c.strokeStyle = near ? '#d6e6ff66' : '#aabfea59';
+    c.lineWidth = near ? 2.8 : 1.5;
+    c.beginPath();
+    for (let i = 0; i < (near ? 54 : 185); i++) {
+      const depth = (i * 0.61803) % 1;
+      const speed = (near ? 1470 : 820) + 360 * depth;
+      const length = (near ? 52 : 22) * (0.7 + depth);
+      const y = (i * 313 + speed * t) % 1550 - 120;
+      const x = (i * 733 % 1420) - 35 - y * 0.16 - pan * (near ? 185 : 62);
+      c.moveTo(x, y);
+      c.lineTo(x - length * 0.16, y + length);
+    }
+    c.stroke();
+    c.restore();
+  }
+
+  private firelight(t: number, pan: number) {
+    const c = this.ctx;
+    const center = 540 - pan * 52;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    // Independent pulses for the roof, doorway and their reflections in the road.
+    for (const [dx, y, radius] of [[125, 405, 300], [0, 750, 235], [0, 1045, 330]]) {
+      const x = center + dx;
+      const glow = c.createRadialGradient(x, y, 0, x, y, radius);
+      glow.addColorStop(0, '#ff751e');
+      glow.addColorStop(1, '#ff490000');
+      c.globalAlpha = 0.21 + 0.08 * Math.sin(t * 8 + y) + 0.055 * Math.sin(t * 17 + dx);
+      c.fillStyle = glow;
+      c.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+    for (let i = 0; i < 60; i++) {
+      const age = (i * 0.317 + t * (0.42 + (i % 7) * 0.068)) % 1;
+      const x = center + (i * 137 % 760) - 340 - age * 95 + 19 * Math.sin(7 * age + i);
+      c.globalAlpha = Math.sin(Math.PI * age);
+      c.fillStyle = i % 2 ? '#ff862b' : '#ffbc53';
+      c.fillRect(x, 537 - age * 420 + 65 * Math.sin(i), 2 + i % 3, 4 + i % 5);
+    }
+    c.restore();
+  }
+
+  private pendant(action: NonNullable<ReelsBeat['pendant']>, local: number, ground: number, pan: number) {
+    const c = this.ctx;
+    const fromJoko = action === 'fall';
+    // His collar is close to the ground in the first collapsed pose.
+    const drop = action === 'floor' ? 1 : Math.min(1, local / (fromJoko ? 0.62 : 0.52));
+    const x = mix(fromJoko ? 415 : 597, 550, drop) - pan * stageGrid.pan;
+    const y = ground - 13 - (fromJoko ? 80 : 260) * (1 - drop * drop);
+    c.save();
+    c.translate(x, y);
+    c.rotate((1 - drop) * (fromJoko ? -2 : 2));
+    c.beginPath();
+    c.moveTo(-56, -6);
+    c.bezierCurveTo(-42, 12, -28, -30, 0, -13);
+    c.quadraticCurveTo(15, -23, 43, -6);
+    c.lineWidth = 5;
+    c.strokeStyle = '#391f28';
+    c.stroke();
+    c.shadowColor = '#ffd36c';
+    c.shadowBlur = 13 + Math.sin(local * 5) * 5;
+    for (const [radius, color] of [[19, '#522434'], [16, gold], [11, '#07869e'], [7, '#59e4ed']] as const) {
+      c.fillStyle = color;
+      c.beginPath();
+      c.arc(0, 0, radius, 0, 2 * Math.PI);
+      c.fill();
+      c.shadowBlur = 0;
+    }
+    c.fillStyle = white;
+    c.fillRect(-6, -7, 5, 5);
+    c.restore();
   }
 
   private guides(b: ReelsBeat, f: Frame, ground: number, pan: number) {
@@ -454,6 +614,20 @@ export class ReelsEngine {
     c.restore();
   }
 
+  private groundShadow(x: number, y: number, rx: number, ry: number) {
+    const c = this.ctx;
+    c.save();
+    c.translate(x, y);
+    c.scale(rx, ry);
+    const shade = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    shade.addColorStop(0, '#331921bc');
+    shade.addColorStop(0.56, '#3319218a');
+    shade.addColorStop(1, '#33192100');
+    c.fillStyle = shade;
+    c.fillRect(-1, -1, 2, 2);
+    c.restore();
+  }
+
   private actor(a: ReelsActorSpec, b: ReelsBeat, f: Frame, ground: number, pan: number) {
     const c = this.ctx;
     const cat = a.who === 'oyen';
@@ -466,10 +640,14 @@ export class ReelsEngine {
     const breath = Math.sin(f.elapsed * 2.4 + a.x) * 2;
     c.save();
     if (a.who === 'bapak' && b.effect === 'memory') c.globalAlpha = memoryWeight(f);
-    c.fillStyle = '#29152f66';
-    c.beginPath();
-    c.ellipse(x, y - 4, base * (cat ? 0.4 : 0.26), base * 0.041, 0, 0, Math.PI * 2);
-    if (!a.lap) c.fill();
+    if (b.prop === 'riceStall') {
+      this.groundShadow(x, y - 4, base * 0.31, base * 0.047);
+    } else if (!a.lap) {
+      c.fillStyle = '#29152f66';
+      c.beginPath();
+      c.ellipse(x, y - 4, base * (cat ? 0.4 : 0.26), base * 0.041, 0, 0, Math.PI * 2);
+      c.fill();
+    }
     if (talking) {
       c.shadowColor = '#ffce73';
       c.shadowBlur = 17;
@@ -557,14 +735,14 @@ export class ReelsEngine {
       this.text(this.episode.seriesTitle, 522, 310, 35, gold);
       this.text('Sudah bayar.', 522, 388, 79);
       this.text('Kenapa masih diusir?', 522, 459, 73, gold);
-      this.text('EPISODE 0' + this.episode.partNumber, 495, 1212, 34, gold);
+      this.text('TEASER', 495, 1212, 34, gold);
       this.text(this.episode.episodeTitle, 495, 1292, 65, white, 819);
     } else if (b.cliffhanger) {
       this.fade(780, 1075, '#171126', 0.68);
       drawChoiceCards(c, b.cliffhanger, this.images, f, this.episode.seriesTitle,
         this.episode.silent ? b.narration : 'Kalau kamu jadi Joko…', this.previewChoice);
     } else {
-      const labelY = b.illustration ? 200 : 329;
+      const labelY = b.illustration || b.location === 'kebakaran' ? 200 : 329;
       this.text(b.sceneLabel.toUpperCase(), 525, labelY, 36, white, 850);
       c.fillStyle = gold;
       c.fillRect(452, labelY + 28, 146, 4);
@@ -576,20 +754,27 @@ export class ReelsEngine {
 
   private caption(b: ReelsBeat, f: Frame) {
     const c = this.ctx;
-    const speaker = b.speaker;
+    const speaker = b.speaker ? names[b.speaker] : b.offscreenSpeaker;
     if (speaker) {
-      this.text(names[speaker].toUpperCase(), 490, 1163, 37, gold);
+      this.text(speaker.toUpperCase(), this.episode.silent ? 527 : 490, b.illustration ? 1310 : 1163, 37, gold);
     }
     c.font = '900 54px Arial, sans-serif';
     const pages = b.captions;
+    if (!pages.length) return;
     let page = 0;
     let offset = f.speech * b.narration.length;
     while (page < pages.length - 1 && offset > pages[page].length) {
       offset -= pages[page].length + 1;
       page++;
     }
-    const words = pages[f.page ?? page].split(' ');
-    let lines = [pages[f.page ?? page]];
+    const lines = this.balancedLines(pages[f.page ?? page]);
+    lines.forEach((line, i) => this.text(line, this.episode.silent ? 527 : 490, (b.illustration ? 1390 : 1242) + i * 65, 54, white, 835));
+  }
+
+  private balancedLines(text: string) {
+    const c = this.ctx;
+    const words = text.split(' ');
+    let lines = [text];
     if (c.measureText(lines[0]).width > 830) {
       let best = Infinity;
       for (let i = 1; i < words.length; i++) {
@@ -601,6 +786,6 @@ export class ReelsEngine {
         }
       }
     }
-    lines.forEach((line, i) => this.text(line, this.episode.silent ? 527 : 490, (b.illustration ? 1390 : 1242) + i * 65, 54, white, 835));
+    return lines;
   }
 }

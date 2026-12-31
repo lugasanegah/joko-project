@@ -11,6 +11,36 @@ interface Sheet {
   floor: number[];
 }
 const sheets: Record<string, Sheet> = {
+  'reels/ep02-siluet.png': {
+    rows: 1, head: { priaMisterius: 260, priaKedua: 273 }, x: [274, 274, 272, 296], floor: [708],
+  },
+  'reels/joko-liontin.png': { rows: 1, head: 255, x: [287], floor: [680] },
+  'reels/ep02-panen.png': {
+    rows: 2, head: { joko: 173, karto: 192 }, x: [209,198,185,175,200,186,172,161], floor: [456,456,456,456,458,458,458,458],
+  },
+  'reels/ep02-sura.png': {
+    rows: 2, head: { sura: 184, anakBuah: 187 }, x: [180,172,172,167,188,182,126,215], floor: [476,476,475,475,492,489,486,489],
+  },
+  'reels/ep02-langkah-sura.png': {
+    rows: 2, head: 172, x: [187,189,181,186,190,189,187,190], floor: [466,466,466,466,469,469,469,469],
+  },
+  'reels/ep02-reaksi-liontin.png': {
+    rows: 2, head: { sura: 182, anakBuah: 187 }, x: [180,181,182,186,188,188,187,190], floor: [470,470,470,470,484,484,484,484],
+  },
+  'reels/ep02-langkah-rekan.png': {
+    rows: 2, head: 174, x: [196,198,185,172,190,184,173,169], floor: [467,467,467,467,463,463,463,463],
+  },
+  'reels/ep02-joko-pasar.png': {
+    rows: 2, head: 181, x: [233,202,182,160,233,202,182,161], floor: [470],
+  },
+  'reels/ep02-darmi-pasar.png': {
+    rows: 2, head: 201, x: [219,202,188,176,220,199,182,163], floor: [488,488,488,488,486,486,486,486],
+  },
+  'reels/ep02-lapak.png': {
+    rows: 2, head: { darmi: 201, laras: 184 }, x: [221,198,174,148,199,153,172,144], floor: [471,471,471,472,486,486,486,486],
+  },
+  'reels/ep02-luka.png': { rows: 1, head: 271, x: [324,304,272,243], floor: [710] },
+  'reels/ep02-tersungkur.png': { rows: 1, head: 282, x: [268], floor: [648] },
   'reels/rawat-padi-v5.png': {
     // The clear strip between the two characters sits above the geometric midpoint.
     rows: 2, splitY: 500, head: { joko: 190, laras: 201 }, x: [159, 151, 140, 137, 216, 210, 203, 198], floor: [469, 468, 468, 468, 529, 529, 529, 529],
@@ -61,13 +91,19 @@ export const soleInset = (file: string) => padding[file] ?? 0;
 
 // Use head width in world pixels as the scale reference across all poses.
 // Measurements exclude hands, hats on backs, and props. Never fit a crouch to standing height.
-export const headWidth = { bapak: 187, joko: 186, karto: 182, laras: 180, oyen: 69 };
+export const headWidth = {
+  bapak: 187, joko: 186, karto: 182, laras: 180, oyen: 69, darmi: 189, sura: 193, anakBuah: 177,
+  priaMisterius: 193, priaKedua: 188,
+};
 const singleHead: Record<string, number> = {
   'v5/joko-petani-idle-v4.png': 222,
   'v5/joko-petani-concerned.png': 226,
   'joko-petani-harvest.png': 265,
   'reels/bapak-chibi-v4.png': 578,
   'joko-petani-blush.png': 237,
+  'joko-fallen.png': 226,
+  'npc-jago-walk.png': 232,
+  'v5/npc-jago-attack.png': 273,
 };
 
 export function spriteScale(actor: ReelsActorSpec, file: string, sourceHeight: number) {
@@ -75,7 +111,7 @@ export function spriteScale(actor: ReelsActorSpec, file: string, sourceHeight: n
   if (actor.height !== undefined) return actor.height / sourceHeight;
   const head = sheets[file]?.head ?? singleHead[file];
   const width = typeof head === 'number' ? head : head?.[actor.who];
-  if (!width || actor.who === 'sura' || actor.who === 'darmi') throw new Error('Missing sprite scale: ' + file);
+  if (!width) throw new Error('Missing sprite scale: ' + file);
   return headWidth[actor.who] / width;
 }
 
