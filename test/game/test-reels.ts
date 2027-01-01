@@ -215,8 +215,78 @@ test('the serial replaces voting with a visible pendant and Karto’s warning', 
   assert.equal(ending.illustration, 'reels/kalung-senja.png');
 });
 
-test('EP02 opens in the rain with two anonymous silhouettes, then jumps forward twenty years', () => {
+test('EP02 uses Sena by default and preserves both Dika mixes with their original timing', () => {
   const ep = REELS_EPISODES.ep02;
+  const dika = REELS_EPISODES.ep02_dika_bgm;
+  const voiceOnly = REELS_EPISODES.ep02_dika;
+  assert.equal(ep.id, 'ep02');
+  assert.equal(ep.narrationTrack, '/reels/ep02-sena-bgm.mp3');
+  assert.equal(dika.narrationTrack, '/reels/ep02-dika-bgm.mp3');
+  assert.equal(voiceOnly.narrationTrack, '/reels/ep02-dika.mp3');
+  assert.ok(existsSync('public' + voiceOnly.narrationTrack));
+  assert.deepEqual(timeline(voiceOnly).starts, timeline(dika).starts);
+  assert.equal(timeline(voiceOnly).duration, timeline(dika).duration);
+  assert.deepEqual(ep.beats.map(b => b.captions), dika.beats.map(b => b.captions));
+  assert.equal(ep.beats.flatMap(b => b.captions).length, 80);
+  const clock = timeline(ep);
+  for (const [time, id] of [[17.72, 'sawah'], [62.772, 'sura'], [96.222, 'pukul'], [160.337, 'telepon']] as const) {
+    assert.equal(clock.at(time + 0.001).beatId, id);
+    assert.notEqual(clock.at(time - 0.001).beatId, id);
+  }
+});
+
+for (const [key, duration, cut] of [['ep02', 179.8, 175.267], ['ep02_dika_bgm', 168.59, 164]] as const) {
+  test(key + ' keeps all 59 shots and times each caption to the full narration', () => {
+    const ep = REELS_EPISODES[key], archive = REELS_EPISODES.ep02_storyteller;
+    assert.equal(ep.id, key);
+    assert.notEqual(ep.id, archive.id);
+    assert.ok(existsSync('public' + ep.narrationTrack));
+    const clock = timeline(ep, { kebakaran: 42 });
+    assert.deepEqual(clock.cues, []);
+    assert.ok(Math.abs(clock.duration - duration) < 0.001);
+    assert.equal(ep.beats.length, 59);
+    assert.equal(ep.beats.flatMap(b => b.captions).join(' ').split(/\s+/).length, 356);
+    assert.deepEqual(ep.beats.filter(b => !b.captions.length).map(b => b.id), ['alasan', 'kenal', 'serius']);
+    ep.beats.forEach((beat, i) => {
+      const old = archive.beats[i];
+      assert.equal(beat.id, old.id);
+      assert.deepEqual(beat.actors, old.actors);
+      assert.equal(beat.illustration, old.illustration);
+      assert.equal(beat.pendant, old.pendant);
+      assert.equal(beat.narration, beat.captions.join(' '));
+      assert.ok(beat.fallbackDurationSec > 0);
+      assert.equal(beat.captionDurationsSec?.length, beat.captions.length);
+      let t = clock.starts[i] + (beat.leadSec ?? 0);
+      beat.captionDurationsSec!.forEach((seconds, page) => {
+        assert.ok(seconds > 0);
+        const frame = clock.at(t + seconds / 2);
+        assert.equal(frame.beatId, beat.id);
+        assert.equal(frame.page, page);
+        t += seconds;
+      });
+      if (beat.captions.length) assert.ok(Math.abs(t - (clock.starts[i + 1] ?? clock.duration)) < 1e-6);
+    });
+  });
+
+  test(key + ' labels direct quotes only and pauses on black before the last line', () => {
+    const ep = REELS_EPISODES[key];
+    assert.deepEqual(ep.beats.filter(b => b.speaker || b.offscreenSpeaker).map(b => [b.id, b.speaker ?? b.offscreenSpeaker]), [
+      ['aman', 'joko'], ['jawab', 'sura'], ['kamu', 'joko'], ['tahu', 'laras'], ['mengelak', 'laras'],
+      ['mustahil', 'Suara di telepon'], ['kubur', 'Suara di telepon'],
+    ]);
+    const clock = timeline(ep);
+    assert.equal(clock.at(cut - 0.1).beatId, 'mustahil');
+    assert.equal(clock.at(cut + 0.5).beatId, 'kubur');
+    assert.equal(clock.at(cut + 1.79).speech, 0);
+    assert.ok(clock.at(cut + 1.81).speech > 0);
+    assert.ok(clock.at(duration - 0.1).speech < 1);
+    assert.equal(ep.beats.at(-1)!.mode, 'intertitle');
+    assert.equal(ep.beats.at(-1)!.narration, 'Aku sendiri yang menguburnya.');
+  });
+}
+
+test('Storyteller · EP02 opens in the rain with two anonymous silhouettes, then jumps forward twenty years', () => {
+  const ep = REELS_EPISODES.ep02_storyteller;
   const scenes = ep.beats.slice(0, 4);
   assert.equal(scenes[0].id, 'kebakaran');
   assert.deepEqual(scenes.map(b => [b.speaker, b.narration]), [
@@ -245,12 +315,32 @@ test('EP02 opens in the rain with two anonymous silhouettes, then jumps forward 
   assert.ok(jump >= 11 && jump <= 14);
 });
 
-test('EP02 follows the locket from the field to Sura and brings Laras in after the confrontation', () => {
-  const ep = REELS_EPISODES.ep02;
+test('Storyteller · EP02 uses one local narration track with a faster, fixed caption clock', () => {
+  const ep = REELS_EPISODES.ep02_storyteller;
+  assert.equal(ep.beats.length, 59);
+  assert.equal(ep.narrationTrack, '/reels/ep02-storyteller.mp3');
+  assert.ok(existsSync('public' + ep.narrationTrack));
+  const clock = timeline(ep, { kebakaran: 42 });
+  assert.ok(Math.abs(clock.duration - 192.54) < 0.01);
+  assert.deepEqual(clock.cues, []);
+  ep.beats.forEach((beat, index) => {
+    assert.equal(beat.captionDurationsSec?.length, beat.captions.length);
+    let t = clock.starts[index] + (beat.leadSec ?? 0.12);
+    beat.captionDurationsSec!.forEach((seconds, page) => {
+      assert.ok(seconds > 0);
+      const frame = clock.at(t + seconds / 2);
+      assert.equal(frame.beatId, beat.id);
+      assert.equal(frame.page, page);
+      t += seconds;
+    });
+    assert.ok(Math.abs(t + beat.tailPauseSec - (clock.starts[index + 1] ?? clock.duration)) < 1e-6);
+  });
+});
+
+test('Storyteller · EP02 follows the locket from the field to Sura and brings Laras in after the confrontation', () => {
+  const ep = REELS_EPISODES.ep02_storyteller;
   const shots = ep.beats;
   assert.equal(ep.partNumber, 2);
-  assert.ok(ep.silent);
-  assert.deepEqual(timeline(ep).cues, []);
   assert.deepEqual([...new Set(shots.map(b => b.location))], ['kebakaran', 'sawah', 'pasar']);
   const ids = shots.map(b => b.id);
   assert.equal(new Set(ids).size, ids.length);
@@ -326,8 +416,8 @@ test('Sura and his companion walk in from the right with eight registered steps 
   }
 });
 
-test('Sura recognises Surono and calls off the collection before leaving', () => {
-  const shots = REELS_EPISODES.ep02.beats;
+test('Storyteller · Sura recognises Surono and calls off the collection before leaving', () => {
+  const shots = REELS_EPISODES.ep02_storyteller.beats;
   const reaction = shots.slice(shots.findIndex(b => b.id === 'surono'), shots.findIndex(b => b.id === 'kabur'));
   assert.deepEqual(reaction.map(b => b.speaker), ['joko', 'sura', 'anakBuah', 'sura']);
   assert.match(reaction[1].narration, /Surono/);
@@ -340,8 +430,8 @@ test('Sura recognises Surono and calls off the collection before leaving', () =>
   assert.match(exit.narration, /menyodorkan uang.*berjalan tanpa menoleh/);
 });
 
-test('EP02 shows the table injuring Joko after the punch and keeps him down until help arrives', () => {
-  const { beats } = REELS_EPISODES.ep02;
+test('Storyteller · EP02 shows the table injuring Joko after the punch and keeps him down until help arrives', () => {
+  const { beats } = REELS_EPISODES.ep02_storyteller;
   const index = (id: string) => beats.findIndex(b => b.id === id);
   const cuts = beats.filter(b => b.mode === 'cutscene' && b.sceneLabel === 'Pasar Solo');
   assert.deepEqual(cuts.map(b => b.id), ['sura', 'pukul', 'benturan', 'lambang', 'kabur']);
@@ -370,8 +460,8 @@ test('EP02 shows the table injuring Joko after the punch and keeps him down unti
   assert.deepEqual([...poses].sort(), [0, 1, 2, 3]);
 });
 
-test('the anonymous call holds on Sura until the final confession on black', () => {
-  const ep = REELS_EPISODES.ep02;
+test('Storyteller · the anonymous call holds on Sura until the final confession on black', () => {
+  const ep = REELS_EPISODES.ep02_storyteller;
   const start = ep.beats.findIndex(b => b.id === 'telepon');
   assert.ok(start > ep.beats.findIndex(b => b.id === 'rahasia'));
   const call = ep.beats.slice(start, -1);
@@ -394,8 +484,8 @@ test('the anonymous call holds on Sura until the final confession on black', () 
   assert.equal(assetsFor({ ...ep, beats: [last] }).size, 0);
 });
 
-test('EP02 keeps the pause and the final line on the playback clock, including on seek', () => {
-  const ep = REELS_EPISODES.ep02;
+test('Storyteller · EP02 keeps the pause and the final line on the playback clock, including on seek', () => {
+  const ep = REELS_EPISODES.ep02_storyteller;
   const clock = timeline(ep);
   const cut = clock.starts.at(-1)!;
   assert.equal(clock.at(cut - 0.01).beatId, 'mustahil');
@@ -408,8 +498,8 @@ test('EP02 keeps the pause and the final line on the playback clock, including o
   assert.equal(clock.at(cut + 0.5).speech, 0);
 });
 
-test('the same pendant is concealed, dropped, picked up by Sura and returned exactly once', () => {
-  const beats = REELS_EPISODES.ep02.beats;
+test('Storyteller · the same pendant is concealed, dropped, picked up by Sura and returned exactly once', () => {
+  const beats = REELS_EPISODES.ep02_storyteller.beats;
   const hidden = beats.find(b => b.id === 'sembunyi')!.actors[0];
   assert.equal(hidden.pose, 'reels/joko-liontin.png');
   assert.equal(hidden.frames!.at(-1)![1], 0);
@@ -779,4 +869,34 @@ test('the archived teaser uses the original cards in deck order and invites numb
   }
   const [left, right] = choiceCards;
   assert.ok(left.x + left.w < right.x);
+});
+
+test('ep03 Makam Tanpa Mayat loads all assets, stages Mpus in house scenes, and maps valid sprite scales', () => {
+  const ep03 = REELS_EPISODES.ep03;
+  assert.ok(ep03, 'ep03 should be registered');
+  assert.equal(ep03.episodeTitle, 'Makam Tanpa Mayat');
+  assert.equal(ep03.silent, true);
+  const assets = assetsFor(ep03);
+  assert.ok(assets.has('reels/ep03-rumah-karto.png'));
+  assert.ok(assets.has('reels/ep03-pemakaman-tua.png'));
+  assert.ok(assets.has('reels/ep03-parallax-pohon-malam.png'));
+  assert.ok(assets.has('reels/ep03-joko-malam.png'));
+  assert.ok(assets.has('reels/ep03-karto-malam.png'));
+  assert.ok(assets.has('reels/ep03-karto-keluar-malam.png'));
+  assert.ok(assets.has('reels/ep03-nisan-joko.png'));
+  assert.ok(assets.has('reels/ep03-nisan-detail.png'));
+  assert.ok(assets.has('reels/ep03-koran-pejabat.png'));
+  for (const file of assets) {
+    assert.ok(existsSync('public/assets/hd-pixel/' + file), 'missing asset: ' + file);
+  }
+  const houseBeats = ep03.beats.filter(b => b.location === 'rumah_karto' && b.mode === 'stage');
+  assert.ok(houseBeats.length >= 10);
+  assert.ok(houseBeats.every(b => b.actors.some(a => a.who === 'oyen')), 'Mpus listens in every house stage scene');
+  for (const beat of ep03.beats) {
+    for (const actor of beat.actors) {
+      assert.ok(spriteScale(actor, actor.pose, 756) > 0, 'valid sprite scale for ' + actor.pose);
+    }
+  }
+  const clock = timeline(ep03);
+  assert.ok(clock.duration > 70 && clock.duration < 150, 'ep03 duration should be ~1.5-2.5 minutes');
 });

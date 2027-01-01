@@ -162,7 +162,9 @@ async function main() {
     const episode = await evalJs(send, 'window.__reelsApi.getEpisode()');
     if (episode.id !== EPISODE_ID) throw new Error('Unknown episode ' + EPISODE_ID);
     let voiceDurations = {};
-    if (episode.silent) {
+    if (episode.narrationTrack) {
+      console.log('3/5 Using pre-recorded narration.');
+    } else if (episode.silent) {
       console.log('3/5 Silent episode, skipping all audio processing.');
     } else {
       console.log('3/5 Preparing narration...');
@@ -240,7 +242,10 @@ async function main() {
     if (!finished) throw new Error('Episode exceeded expected duration, refusing truncated export');
     console.log(`5/5 Encoding MP4 (${totalElapsed.toFixed(1)}s)...`);
     const wavPath = episode.silent ? '-' : path.join(WORK_DIR, 'reels_master.wav');
-    if (!episode.silent) {
+    if (episode.narrationTrack) {
+      execFileSync('afconvert', ['-f', 'WAVE', '-d', 'LEI16@44100', '-c', '2',
+        path.join(ROOT, 'public', episode.narrationTrack), wavPath]);
+    } else if (!episode.silent) {
       const audioCues = await evalJs(send, 'window.__reelsApi.getAudioCues()');
       const cuesPath = path.join(WORK_DIR, 'audio_cues.json');
       fs.writeFileSync(cuesPath, JSON.stringify(audioCues, null, 2));
@@ -260,7 +265,7 @@ async function main() {
     ws.close();
 
     execFileSync(muxBin, [FRAMES_DIR, wavPath, OUTPUT_MP4, String(FPS)], { stdio: 'inherit' });
-    if (!episode.silent && process.env.REELS_WEB_AUDIO === '1') {
+    if (!episode.silent && !episode.narrationTrack && process.env.REELS_WEB_AUDIO === '1') {
       const target = path.join(ROOT, 'public', 'reels', episode.id);
       const temp = path.join(WORK_DIR, 'master.m4a');
       execFileSync('afconvert', ['-f', 'm4af', '-d', 'aac', '-b', '128000', wavPath, temp]);

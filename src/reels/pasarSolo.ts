@@ -1,5 +1,68 @@
 import type { Actor, ReelsActorSpec, ReelsBeat, ReelsEpisode } from './episodes';
 
+// One duration per caption page in the Storyteller recording, excluding shot pauses.
+const narrationSeconds: Record<string, number[]> = {
+  kebakaran: [1.2],
+  diDalam: [1.6],
+  perintah: [2.4, 1.2],
+  tangis: [2.25],
+  sawah: [2.4, 1.5],
+  tv: [2.5, 2.25],
+  lama: [2.4],
+  hijau: [1.95, 2.9],
+  ingat: [2.8],
+  titip: [2.4],
+  sembunyi: [2.35, 2.15],
+  darmi: [2.4, 2.05],
+  untung: [2.4],
+  makan: [2],
+  nikah: [1.6, 1.6],
+  goda: [2.1, 1.6],
+  sura: [2.85, 2.3],
+  mendekat: [1.5, 1.6],
+  tagih: [1.55],
+  siapa: [1.85],
+  kami: [1.2],
+  aman: [2.1, 1.6],
+  dompet: [2.4, 2],
+  ancam: [2.5, 1.9],
+  tolak: [2.1, 2, 2],
+  pukul: [2.65],
+  benturan: [2.9],
+  putus: [2.65, 2.4],
+  jatuh: [1.6],
+  liontin: [2.4],
+  lambang: [1.55, 2.65],
+  nama: [1.5],
+  alasan: [2.4],
+  jawab: [0.95],
+  surono: [1.2],
+  kenal: [1.2],
+  tagihan: [1.55],
+  pergi: [0.95, 2.1],
+  kabur: [2.85, 2.55],
+  tolong: [1.6, 1.6],
+  kembali: [2.2, 1.65],
+  luka: [2.05, 2.9],
+  nekat: [2.4],
+  tipis: [2.5],
+  kucing: [1.6, 2],
+  kamu: [0.9],
+  serius: [1.2],
+  aneh: [2.25, 1.95],
+  tangan: [1.4],
+  tahu: [1.55],
+  rahasia: [2.4],
+  mengelak: [2.8],
+  telepon: [2],
+  siapaAnak: [1.2],
+  anakSurono: [1.2],
+  yakin: [1.2],
+  bukti: [2],
+  mustahil: [1.55],
+  kubur: [3.4],
+};
+
 function pose(who: Actor, sheet: string, x: number, frame: number, left = false,
   ...changes: [number, number][]): ReelsActorSpec {
   return { who, pose: 'reels/' + sheet + '.png', x, left, frames: [[0, frame], ...changes] };
@@ -8,8 +71,8 @@ function pose(who: Actor, sheet: string, x: number, frame: number, left = false,
 function shot(id: string, text: string, speaker: Actor | undefined, actors: ReelsActorSpec[],
   options: Partial<ReelsBeat> = {}): ReelsBeat {
   const captions = text ? text.split('|') : [];
-  const captionDurationsSec = options.captionDurationsSec ?? captions.map(page =>
-    Math.max(1.35, page.length / 14, page.split(/\s+/).length * 60 / 135));
+  const captionDurationsSec = narrationSeconds[id];
+  if (captionDurationsSec?.length !== captions.length) throw new Error('Missing narration timing for ' + id);
   return {
     id, narration: captions.join(' '), captions, captionDurationsSec, speaker, actors,
     camera: [0, 0], mode: 'stage', location: 'pasar', sceneLabel: 'Pasar Solo', prop: 'riceStall',
@@ -135,7 +198,7 @@ const beats: ReelsBeat[] = [
   shot('kenal', 'Surono…', 'sura', exchange(locket(2), companion(5)), { tailPauseSec: 0.65 }),
   shot('tagihan', 'Terus, uangnya, Bang?', 'anakBuah', exchange(locket(2), companion(6))),
   shot('pergi', 'Sudah.|Jangan sentuh anak ini lagi.', 'sura', exchange(locket(3), companion(5, [0.27, 7])),
-    { pendant: 'return', captionDurationsSec: [1.05, 2.35] }),
+    { pendant: 'return' }),
   marketCut('kabur', 'keluar-pasar', 'Seorang pedagang masih menyodorkan uang.|Bang Sura terus berjalan tanpa menoleh.', [1.05, 1]),
   shot('tolong', 'Bu Darmi memanggil Laras|dari kios batik sebelah.', undefined,
     [witness(6, [0.17, 7]), fallen(2, [0.25, 1])], { pendant: 'floor' }),
@@ -163,7 +226,7 @@ const beats: ReelsBeat[] = [
   call('mustahil', 'telepon', 'Nggak mungkin, Sura…', [1.075, 1.12], 0.5),
   shot('kubur', 'Aku sendiri yang menguburnya.', undefined, [], {
     mode: 'intertitle', sceneLabel: '', offscreenSpeaker: 'Suara di telepon', voiceMood: 'misterius',
-    prop: undefined, daylight: undefined, leadSec: 1.8, captionDurationsSec: [3.4], tailPauseSec: 1.2,
+    prop: undefined, daylight: undefined, leadSec: 1.8, tailPauseSec: 1.2,
   }),
 ];
 
@@ -171,5 +234,6 @@ const beats: ReelsBeat[] = [
 const pan = (index: number) => 0.13 * Math.sin(index * 0.86);
 export const pasarSolo: ReelsEpisode = {
   id: 'ep02', partNumber: 2, episodeTitle: 'Petani yang Seharusnya Mati', seriesTitle: 'JOKO SI PETANI SOLO',
-  silent: true, beats: [...prologue, ...beats.map((beat, i): ReelsBeat => ({ ...beat, camera: [pan(i), pan(i + 1)] }))],
+  narrationTrack: '/reels/ep02-storyteller.mp3',
+  beats: [...prologue, ...beats.map((beat, i): ReelsBeat => ({ ...beat, camera: [pan(i), pan(i + 1)] }))],
 };

@@ -1,11 +1,14 @@
 import { pematang } from './pematang';
 import { pasarSolo } from './pasarSolo';
+import { pasarSoloDika, pasarSoloSena } from './pasarSoloNarasi';
+import { makamTanpaMayat } from './makamTanpaMayat';
 import { choicePrompt } from './choiceCards';
 import type { BgmTrack } from '../audio/SoundEngine';
 import { STORY_DECK } from '../story/deck';
 import { ACT1_DIALOGUES } from '../story/dialogues/act1';
 
-export type Location = 'sawah' | 'lumbung' | 'dalam_lumbung' | 'kampung' | 'senja' | 'pasar' | 'jemuran' | 'kebakaran';
+export type Location = 'sawah' | 'lumbung' | 'dalam_lumbung' | 'kampung' | 'senja' | 'pasar' | 'jemuran' | 'kebakaran'
+  | 'rumah_karto' | 'pemakaman';
 export type Actor = 'bapak' | 'joko' | 'karto' | 'oyen' | 'darmi' | 'laras' | 'sura' | 'anakBuah'
   | 'priaMisterius' | 'priaKedua';
 export type Mood = 'misterius' | 'hangat' | 'lucu' | 'romantis' | 'sedih' | 'tegang' | 'epik';
@@ -54,7 +57,7 @@ export interface ReelsBeat {
     daylight: 'morning' | 'noon' | 'evening';
   };
   harvestX?: number;
-  effect?: 'memory' | 'ripples' | 'blackout' | 'cutToBlack';
+  effect?: 'memory' | 'ripples' | 'blackout' | 'cutToBlack' | 'lanternReveal';
   pendant?: 'fall' | 'floor' | 'return';
   daylight?: 'morning' | 'noon' | 'evening';
   lunch?: number;
@@ -66,6 +69,8 @@ export interface ReelsEpisode {
   id: string;
   partNumber: number;
   soundtrackId?: string;
+  /** Pre-mixed recording synced to the authored caption times. */
+  narrationTrack?: string;
   silent?: boolean;
   seriesTitle: string;
   episodeTitle: string;
@@ -153,7 +158,11 @@ const marketTeaser: ReelsEpisode = {
 
 export const REELS_EPISODES: Record<string, ReelsEpisode> = {
   ep01: { ...pematang, id: 'ep01' },
-  ep02: pasarSolo,
+  ep02: pasarSoloSena,
+  ep02_dika_bgm: { ...pasarSoloDika, id: 'ep02_dika_bgm', narrationTrack: '/reels/ep02-dika-bgm.mp3' },
+  ep02_dika: { ...pasarSoloDika, id: 'ep02_dika' },
+  ep02_storyteller: { ...pasarSolo, id: 'ep02_storyteller' },
+  ep03: makamTanpaMayat,
   pasar: marketTeaser,
   pematang,
   pematang_voice: { ...pematang, id: 'pematang_voice', silent: false },

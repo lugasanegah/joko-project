@@ -10,21 +10,28 @@ export function pageSeconds(page: string) {
   return Math.max(2.65, page.length / 12, page.split(/\s+/).length * 60 / 113);
 }
 
+export function usesCaptionTiming(episode: ReelsEpisode) {
+  return Boolean(episode.silent || episode.narrationTrack);
+}
+
 // One clock for the canvas, preview audio and offline mixer. A seek never replays a cue.
 export function timeline(episode: ReelsEpisode, durations: Record<string, number> = {}) {
+  const fixed = usesCaptionTiming(episode);
   const cues: Cue[] = [];
   let duration = 0;
   const shots = episode.beats.map((beat, i) => {
     const start = duration;
     const lead = beat.leadSec ?? (beat.mode === 'opening' ? 0 : 0.12);
-    const clip = episode.silent ? 0 : durations[beat.id];
+    const clip = fixed ? 0 : durations[beat.id];
     const voice = Number.isFinite(clip) && clip > 0 ? clip : beat.fallbackDurationSec;
-    if (!episode.silent && beat.bgm !== episode.beats[i - 1]?.bgm) cues.push({ t: start, type: 'bgm', value: beat.bgm });
-    if (!episode.silent && beat.sfx) cues.push({ t: start, type: 'sfx', value: beat.sfx });
-    if (!episode.silent) cues.push({ t: start + lead, type: 'voice', value: beat.id });
+    if (!fixed) {
+      if (beat.bgm !== episode.beats[i - 1]?.bgm) cues.push({ t: start, type: 'bgm', value: beat.bgm });
+      if (beat.sfx) cues.push({ t: start, type: 'sfx', value: beat.sfx });
+      cues.push({ t: start + lead, type: 'voice', value: beat.id });
+    }
     duration += lead + voice + beat.tailPauseSec + (beat.cliffhanger?.extraSeconds ?? 0);
     let cursor = lead;
-    const pageEnds = episode.silent
+    const pageEnds = fixed
       ? beat.captions.map((page, j) => cursor += beat.captionDurationsSec?.[j] ?? pageSeconds(page))
       : [];
     return { beat, start, end: duration, lead, voice, pageEnds };

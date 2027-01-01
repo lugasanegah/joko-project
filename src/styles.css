@@ -307,6 +307,11 @@ body.reels-mode .stage-wrapper {
   border-radius: 24px;
 }
 .reel-controls button:hover, .reel-controls button:focus-visible { background: #653249; }
+.reel-controls.reel-narrated {
+  width: min(95vw, 53dvh, 400px);
+}
+.reel-narrated button { padding-inline: clamp(6px, 2vw, 12px); }
+.reel-narrated select { min-width: 0; flex: 1; }
 
 .reel-controls select {
   color: #fff5da;

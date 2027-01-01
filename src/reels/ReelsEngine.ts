@@ -2,11 +2,13 @@ import { choiceCards, drawChoiceCards, type PreviewChoice } from './choiceCards'
 import { REELS_EPISODES, type Actor, type ReelsActorSpec, type ReelsBeat, type ReelsEpisode } from './episodes';
 import { soleInset, spriteRect, spriteScale, stageGrid, stagePoint } from './motion';
 import { drawPaddy, drawTerrace, lunchRows, plantingRoot, plantingSpot, seedOffsets } from './paddy';
-import { timeline, weekShot, type Frame } from './timeline';
+import { timeline, usesCaptionTiming, weekShot, type Frame } from './timeline';
 import { drawOpening, openingMotion } from './opening';
 
 const sets = {
   kebakaran: 'reels/ep02-rumah-terbakar.png',
+  rumah_karto: 'reels/ep03-rumah-karto.png',
+  pemakaman: 'reels/ep03-pemakaman-tua.png',
   jemuran: 'reels/halaman-jemur-v2.png',
   dalam_lumbung: 'reels/dalam-lumbung-v3.png',
   sawah: 'bg-sawah-garap.jpg', senja: 'bg-sawah-senja.jpg', kampung: 'bg-kampung-tetangga.jpg',
@@ -14,6 +16,7 @@ const sets = {
 };
 const foreground = 'layer-foreground.png';
 const fronds = 'layer-sawah-depan.png';
+const cemeteryParallax = 'reels/ep03-parallax-pohon-malam.png';
 const village = 'layer-mid-village.png';
 const stall = 'reels/lapak.png';
 const soloMarket = 'reels/ep02-pasar-solo.png';
@@ -48,7 +51,12 @@ export function assetsFor(episode: ReelsEpisode) {
     if (b.location === 'pasar') {
       if (b.mode !== 'cutscene') files.add(b.prop === 'riceStall' ? riceStall : stall);
     }
-    else if (b.location !== 'dalam_lumbung' && b.location !== 'kebakaran') { files.add(foreground); files.add(fronds); }
+    else if (b.location === 'pemakaman') {
+      if (b.mode !== 'cutscene') files.add(cemeteryParallax);
+    }
+    else if (b.location !== 'dalam_lumbung' && b.location !== 'kebakaran' && b.location !== 'rumah_karto') {
+      files.add(foreground); files.add(fronds);
+    }
     if (b.location === 'lumbung') files.add(village);
     if (b.lunch) files.add(lunch);
     if (b.cliffhanger) {
@@ -192,7 +200,8 @@ export class ReelsEngine {
     const pan = mix(b.camera[0], b.camera[1], p);
     const market = b.location === 'pasar';
     const atStall = b.prop === 'riceStall';
-    const indoors = b.location === 'dalam_lumbung';
+    const indoors = b.location === 'dalam_lumbung' || b.location === 'rumah_karto';
+    const cemetery = b.location === 'pemakaman';
     const fire = b.location === 'kebakaran';
     const final = b.mode === 'cliffhanger';
     const close = b.mode === 'cutscene';
@@ -236,7 +245,7 @@ export class ReelsEngine {
       if (fire) {
         this.firelight(t, pan);
         this.rain(t, pan, false);
-      } else if (!indoors) this.sky(t, pan, market);
+      } else if (!indoors && !cemetery) this.sky(t, pan, market);
       if (barn) this.image(village, 540 - pan * 75, 1620, 2270);
       if (atStall) {
         const x = 155 - pan * 78, y = ground - 85;
@@ -253,6 +262,7 @@ export class ReelsEngine {
       const rows = b.prop === 'crookedRows' ? lunchRows(pan) : [];
       for (const shoot of rows) if (shoot.y <= ground) this.drawShoot(shoot, t);
       for (const actor of b.actors) this.actor(actor, b, shot.motion, ground, pan);
+      if (cemetery) this.image(cemeteryParallax, 540 - pan * 115, h + top, h);
       if (fire) this.rain(t, pan, true);
       if (b.pendant) this.pendant(b.pendant, f.local, ground, pan);
       for (const shoot of rows) if (shoot.y > ground) this.drawShoot(shoot, t);
@@ -320,7 +330,7 @@ export class ReelsEngine {
     if (market && !close && !atStall) {
       this.image(sacks, 70 - pan * 192, 2075, 714);
       this.image(sacks, 1070 - pan * 175, 1970, 571, true);
-    } else if (!market && !indoors && !fire) {
+    } else if (!market && !indoors && !fire && !cemetery) {
       this.image(foreground, 540 - pan * 165, 1975, 621);
       this.image(fronds, 510 - pan * 245 + 23 * Math.sin(t * 1.3), 1845, 562);
       this.grass(t, pan);
@@ -337,6 +347,30 @@ export class ReelsEngine {
       c.globalAlpha = memoryWeight(f);
       c.fillStyle = '#808080';
       c.fillRect(0, 0, 1080, 1920);
+      c.restore();
+    }
+    if (b.effect === 'lanternReveal') {
+      // Sweep warm lantern illumination across a shrouded night tombstone so the inscription emerges from darkness.
+      const sweep = ease(Math.min(1, Math.max(0, (f.progress - 0.08) / 0.72)));
+      const flicker = 1 + 0.03 * Math.sin(t * 11) + 0.02 * Math.sin(t * 19);
+      const lx = mix(220, 480, sweep);
+      const ly = mix(1180, 740, sweep);
+      const innerR = mix(75, 420, sweep) * flicker;
+      const outerR = mix(230, 960, sweep) * flicker;
+      c.save();
+      const shadow = c.createRadialGradient(lx, ly, innerR, lx, ly, outerR);
+      shadow.addColorStop(0, 'rgba(6, 8, 18, 0)');
+      shadow.addColorStop(0.55, `rgba(6, 8, 18, ${(0.88 - 0.56 * sweep).toFixed(3)})`);
+      shadow.addColorStop(1, `rgba(5, 6, 16, ${(0.96 - 0.30 * sweep).toFixed(3)})`);
+      c.fillStyle = shadow;
+      c.fillRect(0, 0, 1080, 1440);
+      // Subtle warm amber lantern bloom as the light reaches the carved plaque.
+      c.globalCompositeOperation = 'lighter';
+      const bloom = c.createRadialGradient(lx, ly, 0, lx, ly, outerR * 0.65);
+      bloom.addColorStop(0, `rgba(255, 198, 96, ${(0.18 * sweep * flicker).toFixed(3)})`);
+      bloom.addColorStop(1, 'rgba(255, 160, 40, 0)');
+      c.fillStyle = bloom;
+      c.fillRect(0, 0, 1080, 1440);
       c.restore();
     }
     if (guideTransform) {
@@ -742,7 +776,7 @@ export class ReelsEngine {
       drawChoiceCards(c, b.cliffhanger, this.images, f, this.episode.seriesTitle,
         this.episode.silent ? b.narration : 'Kalau kamu jadi Joko…', this.previewChoice);
     } else {
-      const labelY = b.illustration || b.location === 'kebakaran' ? 200 : 329;
+      const labelY = b.illustration || b.location === 'kebakaran' || b.location === 'rumah_karto' || b.location === 'pemakaman' ? 200 : 329;
       this.text(b.sceneLabel.toUpperCase(), 525, labelY, 36, white, 850);
       c.fillStyle = gold;
       c.fillRect(452, labelY + 28, 146, 4);
@@ -756,7 +790,7 @@ export class ReelsEngine {
     const c = this.ctx;
     const speaker = b.speaker ? names[b.speaker] : b.offscreenSpeaker;
     if (speaker) {
-      this.text(speaker.toUpperCase(), this.episode.silent ? 527 : 490, b.illustration ? 1310 : 1163, 37, gold);
+      this.text(speaker.toUpperCase(), usesCaptionTiming(this.episode) ? 527 : 490, b.illustration ? 1310 : 1163, 37, gold);
     }
     c.font = '900 54px Arial, sans-serif';
     const pages = b.captions;
@@ -768,7 +802,7 @@ export class ReelsEngine {
       page++;
     }
     const lines = this.balancedLines(pages[f.page ?? page]);
-    lines.forEach((line, i) => this.text(line, this.episode.silent ? 527 : 490, (b.illustration ? 1390 : 1242) + i * 65, 54, white, 835));
+    lines.forEach((line, i) => this.text(line, usesCaptionTiming(this.episode) ? 527 : 490, (b.illustration ? 1390 : 1242) + i * 65, 54, white, 835));
   }
 
   private balancedLines(text: string) {

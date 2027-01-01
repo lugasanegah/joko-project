@@ -1,7 +1,13 @@
 import { choiceCards } from './choiceCards';
 import type { ReelsEngine } from './ReelsEngine';
+import { usesCaptionTiming } from './timeline';
 
 async function soundtrack(reels: ReelsEngine) {
+  if (reels.episode.narrationTrack) {
+    const audio = new Audio(reels.episode.narrationTrack);
+    audio.preload = 'auto';
+    return audio;
+  }
   if (reels.episode.silent) return;
   const { id, beats } = reels.episode;
   const path = '/reels/' + (reels.episode.soundtrackId ?? id);
@@ -57,13 +63,18 @@ export async function startPreview(reels: ReelsEngine, canvas: HTMLCanvasElement
     bar.classList.toggle('reel-quiet', !paused && reels.episode.beats[frame.beatIndex].mode === 'intertitle');
     showChoices?.(frame.beatIndex === frame.totalBeats - 1);
   }
-  let paused = false;
-  let audible = false;
+  const fixed = usesCaptionTiming(reels.episode);
+  // Start full narration on a user gesture so autoplay policies can't swallow the opening.
+  const recorded = Boolean(audio && reels.episode.narrationTrack && !clean);
+  let paused = recorded;
+  let audible = recorded;
+  if (audio && audible) audio.currentTime = position;
   // An existing narration track may end before the extended choice screen.
   const hasAudioAtPosition = () => audio && (!Number.isFinite(audio.duration) || position < audio.duration);
   let last = performance.now();
   const bar = document.createElement('div');
   bar.className = 'reel-controls';
+  bar.classList.toggle('reel-narrated', recorded);
   function button(label: string, action: () => void) {
     const btn = document.createElement('button');
     btn.textContent = label;
@@ -71,27 +82,32 @@ export async function startPreview(reels: ReelsEngine, canvas: HTMLCanvasElement
     bar.append(btn);
     return btn;
   }
-  const play = button('Jeda', () => {
+  function playAudio() {
+    if (!audio || !audible || paused || !hasAudioAtPosition()) return;
+    void audio.play().catch(error => {
+      if (error.name !== 'AbortError') mute();
+    });
+  }
+  const play = button(paused ? 'Putar' : 'Jeda', () => {
     if (paused && position >= reels.duration) restart();
     paused = !paused;
     play.textContent = paused ? 'Putar' : 'Jeda';
     render();
-    if (audible && audio) {
-      if (paused) audio.pause();
-      else if (hasAudioAtPosition()) void audio.play().catch(mute);
-    }
+    if (paused) audio?.pause();
+    else playAudio();
   });
-  const sound = button('Nyalakan suara', () => {
+  const enableLabel = recorded ? 'Suara' : 'Nyalakan suara';
+  const sound = button(audible ? 'Bisukan' : enableLabel, () => {
     if (!audio || audible) return mute();
     audio.currentTime = position;
     audible = true;
     sound.textContent = 'Bisukan';
-    if (!paused && hasAudioAtPosition()) void audio.play().catch(mute);
+    playAudio();
   });
   function mute() {
     audible = false;
     audio?.pause();
-    sound.textContent = 'Nyalakan suara';
+    sound.textContent = enableLabel;
   }
   sound.hidden = !audio;
   if (audio) {
@@ -105,28 +121,26 @@ export async function startPreview(reels: ReelsEngine, canvas: HTMLCanvasElement
     audio?.pause();
     render();
   }
-  function restart() {
-    position = 0;
-    if (reels.episode.silent) seek.value = '0';
+  function seekTo(seconds: number) {
+    position = seconds;
+    if (fixed) seek.value = String(position);
     if (audio && audible) {
-      audio.currentTime = 0;
-      if (!paused) void audio.play().catch(mute);
+      audio.currentTime = position;
+      playAudio();
     }
     render();
   }
+  function restart() { seekTo(0); }
   button('Ulang', restart);
   const seek = document.createElement('input');
-  if (reels.episode.silent) {
+  if (fixed) {
     seek.type = 'range';
     seek.setAttribute('aria-label', 'Posisi adegan');
     seek.min = '0';
     seek.max = String(reels.duration);
     seek.step = '0.05';
     seek.value = String(position);
-    seek.oninput = () => {
-      position = Number(seek.value);
-      render();
-    };
+    seek.oninput = () => seekTo(Number(seek.value));
     bar.prepend(seek);
     const scenes = document.createElement('select');
     scenes.setAttribute('aria-label', 'Pilih adegan');
@@ -144,15 +158,18 @@ export async function startPreview(reels: ReelsEngine, canvas: HTMLCanvasElement
       lambang: 'Isi liontin', surono: 'Nama bapak Joko', kabur: 'Sura meninggalkan pasar',
       luka: 'Laras merawat Joko', rahasia: 'Rahasia Laras',
       telepon: 'Telepon Bang Sura', mustahil: 'Jawaban terakhir',
+      makamHook: 'Hook makam', perbaikiKalung: 'Rumah Mbah Karto',
+      jatuhLiontin: 'Liontin terjatuh', bentakMbah: 'Mbah Karto membentak',
+      malamPintu: 'Tengah malam', doaKarto: 'Doa di pemakaman',
+      nisanCutscene: 'Nisan Joko Surono', caraHidup: 'Rahasia makam kosong',
+      bohong20Tahun: 'Pengakuan Mbah Karto', koranCliffhanger: 'Potongan koran lama',
     })) {
       const index = reels.episode.beats.findIndex(b => b.id === id);
       if (index >= 0) scenes.add(new Option(label, String(reels.starts[index])));
     }
     scenes.onchange = () => {
       if (!scenes.value) return;
-      position = Number(scenes.value);
-      seek.value = scenes.value;
-      render();
+      seekTo(Number(scenes.value));
       scenes.selectedIndex = 0;
     };
     bar.append(scenes);
@@ -170,7 +187,7 @@ export async function startPreview(reels: ReelsEngine, canvas: HTMLCanvasElement
       if (position >= reels.duration) finish();
       else render();
     }
-    if (reels.episode.silent) seek.value = String(position);
+    if (fixed) seek.value = String(position);
     last = now;
     requestAnimationFrame(frame);
   }

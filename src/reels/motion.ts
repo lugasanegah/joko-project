@@ -11,6 +11,12 @@ interface Sheet {
   floor: number[];
 }
 const sheets: Record<string, Sheet> = {
+  'reels/ep03-joko-malam.png': {
+    rows: 2, head: 132, x: [189, 179, 152, 142, 185, 165, 160, 140], floor: [362, 362, 362, 362, 355, 355, 355, 355],
+  },
+  'reels/ep03-karto-malam.png': {
+    rows: 2, head: 140, x: [159, 157, 168, 152, 163, 169, 160, 149], floor: [362, 362, 362, 361, 361, 361, 361, 361],
+  },
   'reels/ep02-siluet.png': {
     rows: 1, head: { priaMisterius: 260, priaKedua: 273 }, x: [274, 274, 272, 296], floor: [708],
   },
