@@ -1,5 +1,5 @@
 # JOKO: SANG PETANI SOLO
-## Master Story & Script Bible — V1
+## Master Story & Script Bible — V2 (21 Episode — Diselaraskan dengan Opening EP01 Di Ujung Pematang)
 ### Season 1: Negara yang Dicuri
 
 Dokumen pengembangan kreatif — 31 Desember 2026.
@@ -10,13 +10,13 @@ Dokumen pengembangan kreatif — 31 Desember 2026.
 
 - **Genre:** mystery, political thriller, drama psikologis, romansa.
 - **Format:** serial Reels/TikTok vertikal 9:16, cinematic pixel art Indonesia 32-bit HD.
-- **Season:** 20 episode; target 105–120 detik per episode, total sekitar 40 menit per versi.
+- **Season:** 21 episode (termasuk Opening EP01 *Di Ujung Pematang*); target 105–120 detik per episode, total sekitar 42 menit per versi.
 - **Canon:** Golden Ending — Harapan Indonesia, dengan post-credit yang membuka Season 2.
 - **Premis:** seorang petani Solo menemukan identitasnya pernah dihapus. Perjuangannya melawan perampasan tanah ternyata bagian dari mekanisme penciptaan figur politik. Ia akhirnya memilih nasibnya sendiri.
 - **Misteri sentral:** Joko tidak sedang berusaha menjadi Presiden. Seseorang sedang berusaha menjadikannya Presiden.
 - **Tema:** kebebasan memilih, integritas, konsekuensi kekuasaan, cinta, tanggung jawab, dan perlawanan terhadap sistem.
 - **Interaksi:** pilihan card tidak wajib. Jalur alternatif dapat menjadi episode spesial What If?.
-- **Dua naskah:** A mempertahankan seluruh dialog versi awal dua menit; B mempertahankan narasi EP01–03 dan melanjutkan hingga finale dengan satu voice-over.
+- **Dua naskah:** A mempertahankan seluruh dialog versi awal dua menit; B mempertahankan narasi EP02–04 dan melanjutkan hingga finale dengan satu voice-over.
 
 Timing adalah estimasi, bukan hasil pengukuran audio. Dua versi merupakan alternatif penyajian atas cerita yang sama, bukan dua season berbeda. Perbedaan kecil dan lubang kontinuitas dicatat di bagian akhir; jangan anggap semuanya sudah menjadi shooting script final.
 
@@ -32,7 +32,7 @@ Fase 2 memperbesar popularitas melalui Raka dan jaringan Retno. Fase 3 sengaja m
 |---|---|
 | Joko | Petani sederhana, ingin hidup tenang bersama Laras. Subjek 07 tanpa sepengetahuannya. Menolak pungli, menghadapi dosa ayah, memilih akuntabilitas, menjadi Presiden lalu pulang ke sawah. Luka X di pipi sejak pasar. |
 | Laras | Kekasih Joko; putri Hendra, awalnya mengawasi Joko atas perintah keluarga, kemudian sungguh mencintainya. Memilih kebenaran dan mendampingi korban. |
-| Mbah Karto | Pengasuh sekaligus pelindung rahasia Joko. Membuat makam kosong, menyimpan warisan Surono. Hilang sementara, kembali pada EP15. |
+| Mbah Karto | Pengasuh sekaligus pelindung rahasia Joko. Membuat makam kosong, menyimpan warisan Surono. Hilang sementara, kembali pada EP16. |
 | Surono | Ayah Joko; pengurus koperasi dan inisiator Garuda. Menerima dana, berusaha menebus kesalahan, memalsukan kematian anak demi penyelamatan bersama sekutu. Tetap hidup, akhirnya bertanggung jawab secara hukum. |
 | Bang Sura | Preman pasar, mengenali kalung; ayahnya menolak perintah membakar rumah Joko dan meninggal. Beralih dari rasa takut menuju perlindungan saksi dan koperasi pasar. |
 | Bu Darmi | Pedagang pasar, suara warga biasa dan sumber kehangatan. |
@@ -49,13 +49,14 @@ Fase 2 memperbesar popularitas melalui Raka dan jaringan Retno. Fase 3 sengaja m
 
 | Waktu relatif | Kejadian |
 |---|---|
-| Sekitar 20 tahun sebelum EP01 | Garuda dibentuk; Surono mencoba keluar; kebakaran, penyelamatan Joko, makam kosong. |
-| Tahun 0 | EP01–08: pasar, identitas, Laras, Jakarta, penemuan Subjek 07. |
-| Tahun 1 | EP09: pidato dan popularitas. |
-| Tahun 4 | EP10: kemenangan kepala daerah, pendanaan Hendra. |
-| Tahun 5 | EP11–16: investigasi, reuni ayah, skandal, penolakan Retno. |
-| Tahun 7 | EP17–19: perlawanan independen, pemilihan dan pelantikan. |
-| Tahun 12+ | EP20: reformasi bertahap, masa jabatan selesai, pulang ke Solo, Garuda II. |
+| Sekitar 20 tahun sebelum EP02 | Garuda dibentuk; Surono mencoba keluar; kebakaran, penyelamatan Joko, makam kosong. |
+| Tahun 0 (3 bulan sebelum pasar) | EP01: *Di Ujung Pematang* — Joko menanam padi pertama kali, mengenal Laras, merawat Oyen, dan menerima pesan Mbah Karto tentang kalung liontin biru. |
+| Tahun 0 | EP02–09: pasar, identitas, Laras, Jakarta, penemuan Subjek 07. |
+| Tahun 1 | EP10: pidato dan popularitas. |
+| Tahun 4 | EP11: kemenangan kepala daerah, pendanaan Hendra. |
+| Tahun 5 | EP12–17: investigasi, reuni ayah, skandal, penolakan Retno. |
+| Tahun 7 | EP18–20: perlawanan independen, pemilihan dan pelantikan. |
+| Tahun 12+ | EP21: reformasi bertahap, masa jabatan selesai, pulang ke Solo, Garuda II. |
 
 Usia dan tanggal absolut perlu diselaraskan dengan kalender fiksi. Timeline ini adalah kerangka, bukan tanggal resmi.
 
@@ -63,11 +64,11 @@ Usia dan tanggal absolut perlu diselaraskan dengan kalender fiksi. Timeline ini 
 
 | Act | Episode | Fokus |
 |---|---|---|
-| I — The Forgotten Child | 01–04 | Identitas dan kebohongan keluarga |
-| II — The Father's Sin | 05–08 | Musuh yang menjadi sekutu, dosa ayah |
-| III — The Manufactured Hero | 09–12 | Popularitas dan penciptaan kandidat |
-| IV — The Invisible Government | 13–16 | Reuni, kesaksian, skandal, tawaran |
-| V — The Last Farmer | 17–20 | Kebebasan memilih, reformasi, epilog |
+| I — The Forgotten Child | 01–05 | Identitas dan kebohongan keluarga |
+| II — The Father's Sin | 06–09 | Musuh yang menjadi sekutu, dosa ayah |
+| III — The Manufactured Hero | 10–13 | Popularitas dan penciptaan kandidat |
+| IV — The Invisible Government | 14–17 | Reuni, kesaksian, skandal, tawaran |
+| V — The Last Farmer | 18–21 | Kebebasan memilih, reformasi, epilog |
 
 ---
 
@@ -78,7 +79,31 @@ Naskah awal dua menit, banyak dialog antarkarakter. Dialog dan beat utama dipert
 
 *Beberapa rahasia dikubur bukan agar dilupakan, melainkan agar suatu hari ditemukan kembali.*
 
-### EPISODE 01 — Petani yang Seharusnya Mati
+### EPISODE 01 — Di Ujung Pematang
+
+> **Implementasi Reels:** `src/reels/pematang.ts` (`ep01`). Opening hangat & misterius yang memperkenalkan dunia Solo, Joko, Mbah Karto, Laras, Si Mpus (Oyen), serta kalung liontin biru sebelum tragedi di pasar.
+
+**00:00–00:35 | Pematang Lawu — Menanam Padi Pertama**
+
+Pagi di lereng Gunung Lawu. Joko belajar menanam padi sendirian di petak peninggalan Bapak. Mbah Karto datang menuntun jarak bibit yang terlalu rapat sambil bergurau hangat.
+
+**00:35–01:10 | Sapaan Laras & Musim Tanam**
+
+Laras datang membawakan rantang bekal ke pematang sawah. Mereka duduk bertiga makan bersama. Hari demi hari berlalu, padi tumbuh menguning hingga masa panen tiba.
+
+**01:10–01:45 | Lumbung & Si Mpus (Oyen)**
+
+Di dalam lumbung desa, jerami berdesir — seekor kucing oren kecil (Oyen / Si Mpus) muncul mengendus bekal. Joko merawatnya dengan penuh kasih sayang di halaman jemur gabah.
+
+**01:45–02:00 | Cliffhanger — Kalung Liontin Biru**
+
+Menjelang senja, saat Joko membereskan jemuran gabah, cahaya matahari memantul pada **kalung liontin biru** di lehernya. Ekspresi Mbah Karto mendadak serius.
+
+**Mbah Karto:** "Le, kalung itu jangan sampai hilang. Dan kalau ke pasar besok… selipkan di balik bajumu."
+
+*CUT TO BLACK.*
+
+### EPISODE 02 — Petani yang Seharusnya Mati
 
 **00:00–00:12 | Rumah terbakar, 20 tahun lalu**
 
@@ -210,7 +235,7 @@ Hening. Musik berhenti.
 
 *CUT TO BLACK.*
 
-### EPISODE 02 — Makam Tanpa Mayat
+### EPISODE 03 — Makam Tanpa Mayat
 
 **00:00–00:15 | Hook**
 
@@ -302,7 +327,7 @@ Mbah Karto mengeluarkan potongan koran lama dari sakunya. Di sana terlihat foto 
 
 Joko menatap foto tersebut. *CUT TO BLACK.*
 
-### EPISODE 03 — Warisan Bapak
+### EPISODE 04 — Warisan Bapak
 
 **00:00–00:15 | Hook**
 
@@ -388,7 +413,7 @@ Di atas meja terdapat secarik kertas yang sebelumnya tidak ada.
 
 Joko membalik kertas itu. Di belakangnya terdapat foto Laras. *CUT TO BLACK.*
 
-### EPISODE 04 — Perempuan yang Berbohong
+### EPISODE 05 — Perempuan yang Berbohong
 
 **00:00–00:15 | Hook**
 
@@ -488,7 +513,7 @@ Laras menangis. Nama kontak muncul pada layar: **BAPAK — HENDRA**.
 
 *Tidak semua orang baik memiliki masa lalu yang bersih.*
 
-### EPISODE 05 — Harga Sebuah Nyawa
+### EPISODE 06 — Harga Sebuah Nyawa
 
 **00:00–00:15 | Hook**
 
@@ -582,7 +607,7 @@ Bang Sura menatapnya.
 
 *CUT TO BLACK.*
 
-### EPISODE 06 — Anak Musuh
+### EPISODE 07 — Anak Musuh
 
 **00:00–00:15 | Stasiun Solo**
 
@@ -688,7 +713,7 @@ Joko membeku.
 
 *CUT TO BLACK.*
 
-### EPISODE 07 — Satu Miliar untuk Diam
+### EPISODE 08 — Satu Miliar untuk Diam
 
 **00:00–00:15 | Hook**
 
@@ -772,7 +797,7 @@ Ia mendekat.
 
 *CUT TO BLACK.*
 
-### EPISODE 08 — Dosa Seorang Ayah
+### EPISODE 09 — Dosa Seorang Ayah
 
 **00:00–00:15 | Hook**
 
@@ -859,7 +884,7 @@ Sari tidak menjawab. *CUT TO BLACK.*
 
 *Bagaimana jika seorang pahlawan tidak pernah muncul secara kebetulan?*
 
-### EPISODE 09 — Revolusi yang Dibayar
+### EPISODE 10 — Revolusi yang Dibayar
 
 **00:00–00:15 | Hook**
 
@@ -937,7 +962,7 @@ Di bagian atas berkas tertulis: *GARUDA — FASE 2.*
 
 *CUT TO BLACK.*
 
-### EPISODE 10 — Bupati
+### EPISODE 11 — Bupati
 
 **00:00–00:15 | Hook**
 
@@ -1023,7 +1048,7 @@ Joko menatap foto pernikahannya bersama Laras.
 
 *CUT TO BLACK.*
 
-### EPISODE 11 — Pengkhianat
+### EPISODE 12 — Pengkhianat
 
 **00:00–00:15 | Hook**
 
@@ -1109,7 +1134,7 @@ Ia mendorong flashdisk ke arah Joko.
 
 *CUT TO BLACK.*
 
-### EPISODE 12 — Daftar Tujuh Orang
+### EPISODE 13 — Daftar Tujuh Orang
 
 **00:00–00:15 | Hook**
 
@@ -1197,7 +1222,7 @@ Joko menatap layar tanpa berkedip.
 
 *Musuh terbesar bukanlah orang yang duduk di atas takhta, melainkan sistem yang menentukan siapa yang boleh duduk di sana.*
 
-### EPISODE 13 — Ayah yang Masih Hidup
+### EPISODE 14 — Ayah yang Masih Hidup
 
 **00:00–00:15 | Hook**
 
@@ -1281,7 +1306,7 @@ Ia menarik napas.
 
 *CUT TO BLACK.*
 
-### EPISODE 14 — Kesaksian
+### EPISODE 15 — Kesaksian
 
 **00:00–00:15 | Hook**
 
@@ -1361,7 +1386,7 @@ Retno tersenyum.
 
 *CUT TO BLACK.*
 
-### EPISODE 15 — Joko Juga Bersalah
+### EPISODE 16 — Joko Juga Bersalah
 
 **00:00–00:15 | Hook**
 
@@ -1445,7 +1470,7 @@ Ia membuka dokumen bertuliskan *FASE 4*.
 
 *CUT TO BLACK.*
 
-### EPISODE 16 — Tawaran Terakhir
+### EPISODE 17 — Tawaran Terakhir
 
 **00:00–00:15 | Hook**
 
@@ -1533,7 +1558,7 @@ Retno menunjuk foto Laras.
 
 *Untuk menjadi bebas, Joko harus berhenti menjalani kehidupan yang telah ditulis orang lain.*
 
-### EPISODE 17 — Sumpah di Solo
+### EPISODE 18 — Sumpah di Solo
 
 **00:00–00:15 | Hook**
 
@@ -1613,7 +1638,7 @@ Sari memperlihatkan diagram jaringan perusahaan dan kekuasaan.
 
 *CUT TO BLACK.*
 
-### EPISODE 18 — Melawan Sistem
+### EPISODE 19 — Melawan Sistem
 
 **00:00–00:15 | Hook**
 
@@ -1693,7 +1718,7 @@ Ia melihat foto Istana.
 
 *CUT TO BLACK.*
 
-### EPISODE 19 — Presiden
+### EPISODE 20 — Presiden
 
 **00:00–00:15 | Hook**
 
@@ -1769,7 +1794,7 @@ Sekretaris menutup pintu.
 
 *CUT TO BLACK.*
 
-### EPISODE 20 — Petani Terakhir
+### EPISODE 21 — Petani Terakhir
 
 *Season Finale — Golden Ending.*
 
@@ -1891,7 +1916,11 @@ Naskah single narrator voice-over; episode 01–03 mempertahankan teks yang suda
 
 ## ACT I — THE FORGOTTEN CHILD
 
-### EPISODE 01 — Petani yang Seharusnya Mati
+### EPISODE 01 — Di Ujung Pematang
+
+> **Implementasi Reels:** `src/reels/pematang.ts` (`ep01`). Narasi hangat tentang Joko yang menanam padi pertamanya di Pematang Lawu, pertemuan manis dengan Laras, kehadiran Si Mpus (Oyen) dari balik jerami lumbung, hingga peringatan misterius Mbah Karto saat melihat kalung liontin biru Joko menjelang keberangkatan ke Pasar Solo.
+
+### EPISODE 02 — Petani yang Seharusnya Mati
 
 **00:00–00:15 · Cold open** (pelan, misterius; rumah terbakar)
 
@@ -1971,7 +2000,7 @@ Kemudian, ia mengucapkan sebuah kalimat yang akan mengubah kehidupan Joko selama
 
 *BERSAMBUNG.*
 
-### EPISODE 02 — Makam Tanpa Mayat
+### EPISODE 03 — Makam Tanpa Mayat
 
 **00:00–00:15 — Hook**
 
@@ -2051,7 +2080,7 @@ Kemudian, ia menunjuk wajah seseorang di halaman depan.
 
 *CUT TO BLACK.*
 
-### EPISODE 03 — Warisan Bapak
+### EPISODE 04 — Warisan Bapak
 
 **00:00–00:15 — Hook**
 
@@ -2139,7 +2168,7 @@ Perempuan yang selama ini ingin ia nikahi.
 
 *CUT TO BLACK.*
 
-### EPISODE 04 — Perempuan yang Berbohong
+### EPISODE 05 — Perempuan yang Berbohong
 
 **00:00–00:15 — Hook**
 
@@ -2191,7 +2220,7 @@ Di layar ponsel tertulis satu nama.
 
 ## ACT II — THE FATHER'S SIN
 
-### EPISODE 05 — Harga Sebuah Nyawa
+### EPISODE 06 — Harga Sebuah Nyawa
 
 **00:00–00:15 — Hook**
 
@@ -2241,7 +2270,7 @@ Bang Sura terlihat bingung melihat reaksi Joko.
 
 *CUT TO BLACK.*
 
-### EPISODE 06 — Anak Musuh
+### EPISODE 07 — Anak Musuh
 
 **00:00–00:15 — Hook**
 
@@ -2293,7 +2322,7 @@ Suara itu adalah suara bapaknya sendiri.
 
 *CUT TO BLACK.*
 
-### EPISODE 07 — Satu Miliar untuk Diam
+### EPISODE 08 — Satu Miliar untuk Diam
 
 **00:00–00:15 — Hook**
 
@@ -2345,7 +2374,7 @@ Slamet mendekat.
 
 *CUT TO BLACK.*
 
-### EPISODE 08 — Dosa Seorang Ayah
+### EPISODE 09 — Dosa Seorang Ayah
 
 **00:00–00:15 — Hook**
 
@@ -2395,7 +2424,7 @@ Bukan nama sekolah, bukan tanggal ulang tahun.
 
 ## ACT III — THE MANUFACTURED HERO
 
-### EPISODE 09 — Revolusi yang Dibayar
+### EPISODE 10 — Revolusi yang Dibayar
 
 **00:00–00:15 — Hook**
 
@@ -2445,7 +2474,7 @@ Retno membuka sebuah berkas: Garuda, Fase 2.
 
 *CUT TO BLACK.*
 
-### EPISODE 10 — Bupati
+### EPISODE 11 — Bupati
 
 **00:00–00:15 — Hook**
 
@@ -2497,7 +2526,7 @@ Hendra.
 
 *CUT TO BLACK.*
 
-### EPISODE 11 — Pengkhianat
+### EPISODE 12 — Pengkhianat
 
 **00:00–00:15 — Hook**
 
@@ -2547,7 +2576,7 @@ Raka mendorong flashdisk ke arah Joko.
 
 *CUT TO BLACK.*
 
-### EPISODE 12 — Daftar Tujuh Orang
+### EPISODE 13 — Daftar Tujuh Orang
 
 **00:00–00:15 — Hook**
 
@@ -2595,7 +2624,7 @@ Joko meminta Sari menampilkan dokumen itu. Di bagian atas halaman tertulis nama 
 
 ## ACT IV — THE INVISIBLE GOVERNMENT
 
-### EPISODE 13 — Ayah yang Masih Hidup
+### EPISODE 14 — Ayah yang Masih Hidup
 
 **00:00–00:15 — Hook**
 
@@ -2647,7 +2676,7 @@ Surono menarik napas.
 
 *CUT TO BLACK.*
 
-### EPISODE 14 — Kesaksian
+### EPISODE 15 — Kesaksian
 
 **00:00–00:15 — Hook**
 
@@ -2695,7 +2724,7 @@ Retno tersenyum.
 
 *CUT TO BLACK.*
 
-### EPISODE 15 — Joko Juga Bersalah
+### EPISODE 16 — Joko Juga Bersalah
 
 **00:00–00:15 — Hook**
 
@@ -2749,7 +2778,7 @@ Bu Retno menatap foto Joko.
 
 *CUT TO BLACK.*
 
-### EPISODE 16 — Tawaran Terakhir
+### EPISODE 17 — Tawaran Terakhir
 
 **00:00–00:15 — Hook**
 
@@ -2807,7 +2836,7 @@ Retno menunjuk foto Laras.
 
 ## ACT V — THE LAST FARMER
 
-### EPISODE 17 — Sumpah di Solo
+### EPISODE 18 — Sumpah di Solo
 
 **00:00–00:15 — Hook**
 
@@ -2855,7 +2884,7 @@ Joko selama ini menganggap Bu Retno sebagai orang yang mengendalikan semuanya. I
 
 *CUT TO BLACK.*
 
-### EPISODE 18 — Melawan Sistem
+### EPISODE 19 — Melawan Sistem
 
 **00:00–00:15 — Hook**
 
@@ -2909,7 +2938,7 @@ Ia hanya menatap foto Istana dan mengatakan bahwa hasil pemilihan tidak lagi men
 
 *CUT TO BLACK.*
 
-### EPISODE 19 — Presiden
+### EPISODE 20 — Presiden
 
 **00:00–00:15 — Hook**
 
@@ -2963,7 +2992,7 @@ Sekretaris menutup pintu.
 
 *CUT TO BLACK.*
 
-### EPISODE 20 — Petani Terakhir
+### EPISODE 21 — Petani Terakhir
 
 *Season finale — Golden Ending.*
 
@@ -3029,44 +3058,46 @@ Pria itu menerima telepon.
 
 | EP | Judul | Pertanyaan yang terjawab | Cliffhanger utama / pertanyaan baru |
 |---|---|---|---|
-| 01 | Petani yang Seharusnya Mati | Bang Sura mengenali kalung | “Aku sendiri yang menguburnya.” Siapa Joko sebenarnya? |
-| 02 | Makam Tanpa Mayat | Kematian Joko dipalsukan | Pejabat yang kini memimpin negeri; siapa dan mengapa? |
-| 03 | Warisan Bapak | Surono terkait investigasi tanah | Mbah hilang; foto Laras di belakang pesan. |
-| 04 | Perempuan yang Berbohong | Laras mengetahui lebih banyak | Hendra adalah bapaknya. |
-| 05 | Harga Sebuah Nyawa | Bang Sura ingin menebus dosa; Mbah hidup | Joko mengetahui nama lengkap Laras. |
-| 06 | Anak Musuh | Laras semula mengawasi Joko; Hendra memohon keselamatannya | Suara Surono terdengar di rekaman. |
-| 07 | Satu Miliar untuk Diam | Sari menemukan skandal; Joko menolak suap | Surono menerima Rp2 miliar. |
-| 08 | Dosa Seorang Ayah | Sebagian besar dana dipakai koperasi | Foto Joko bertuliskan Subjek 07. |
-| 09 | Revolusi yang Dibayar | Jaringan memperbesar popularitas Joko | Pahlawan sengaja diciptakan oleh Retno. |
-| 10 | Bupati | Joko memimpin dan membuka anggaran | Hendra membiayai kampanye Joko. |
-| 11 | Pengkhianat | Raka terlibat pendanaan | Jaringan ingin membuat Joko menjadi korban. |
-| 12 | Daftar Tujuh Orang | Tujuan Garuda dan kandidat terdahulu | Inisiatornya Surono. |
-| 13 | Ayah yang Masih Hidup | Surono hidup dan menyesali proyek | Jaringan ingin Joko menjadi Presiden. |
-| 14 | Kesaksian | Joko memilih menyerahkan bukti | Apakah ia sendiri siap dipenjara? |
-| 15 | Joko Juga Bersalah | Ia memilih akuntabilitas | Skandal merupakan Fase 3 menuju Fase 4. |
-| 16 | Tawaran Terakhir | Joko menolak kontrak | Bagaimana nasib orang yang ia cintai? |
-| 17 | Sumpah di Solo | Ia boleh memilih untuk pergi | Garuda adalah bagian dari sistem, bukan satu orang. |
-| 18 | Melawan Sistem | Joko memilih maju secara independen | Kursi Presiden adalah jebakan. |
-| 19 | Presiden | Joko memenangi pemilihan | Keputusan dibuat atas namanya dan tanda tangannya sudah tercetak. |
-| 20 | Petani Terakhir | Memilih diri sendiri, reformasi bertahap, pulang ke Solo | Garuda II memantau Subjek 08. |
+| 01 | Di Ujung Pematang | Pengenalan Joko, Mbah Karto, Laras, Oyen & kalung biru | Mengapa Mbah Karto begitu takut jika orang di pasar melihat kalung Joko? |
+| 02 | Petani yang Seharusnya Mati | Bang Sura mengenali kalung | “Aku sendiri yang menguburnya.” Siapa Joko sebenarnya? |
+| 03 | Makam Tanpa Mayat | Kematian Joko dipalsukan | Pejabat yang kini memimpin negeri; siapa dan mengapa? |
+| 04 | Warisan Bapak | Surono terkait investigasi tanah | Mbah hilang; foto Laras di belakang pesan. |
+| 05 | Perempuan yang Berbohong | Laras mengetahui lebih banyak | Hendra adalah bapaknya. |
+| 06 | Harga Sebuah Nyawa | Bang Sura ingin menebus dosa; Mbah hidup | Joko mengetahui nama lengkap Laras. |
+| 07 | Anak Musuh | Laras semula mengawasi Joko; Hendra memohon keselamatannya | Suara Surono terdengar di rekaman. |
+| 08 | Satu Miliar untuk Diam | Sari menemukan skandal; Joko menolak suap | Surono menerima Rp2 miliar. |
+| 09 | Dosa Seorang Ayah | Sebagian besar dana dipakai koperasi | Foto Joko bertuliskan Subjek 07. |
+| 10 | Revolusi yang Dibayar | Jaringan memperbesar popularitas Joko | Pahlawan sengaja diciptakan oleh Retno. |
+| 11 | Bupati | Joko memimpin dan membuka anggaran | Hendra membiayai kampanye Joko. |
+| 12 | Pengkhianat | Raka terlibat pendanaan | Jaringan ingin membuat Joko menjadi korban. |
+| 13 | Daftar Tujuh Orang | Tujuan Garuda dan kandidat terdahulu | Inisiatornya Surono. |
+| 14 | Ayah yang Masih Hidup | Surono hidup dan menyesali proyek | Jaringan ingin Joko menjadi Presiden. |
+| 15 | Kesaksian | Joko memilih menyerahkan bukti | Apakah ia sendiri siap dipenjara? |
+| 16 | Joko Juga Bersalah | Ia memilih akuntabilitas | Skandal merupakan Fase 3 menuju Fase 4. |
+| 17 | Tawaran Terakhir | Joko menolak kontrak | Bagaimana nasib orang yang ia cintai? |
+| 18 | Sumpah di Solo | Ia boleh memilih untuk pergi | Garuda adalah bagian dari sistem, bukan satu orang. |
+| 19 | Melawan Sistem | Joko memilih maju secara independen | Kursi Presiden adalah jebakan. |
+| 20 | Presiden | Joko memenangi pemilihan | Keputusan dibuat atas namanya dan tanda tangannya sudah tercetak. |
+| 21 | Petani Terakhir | Memilih diri sendiri, reformasi bertahap, pulang ke Solo | Garuda II memantau Subjek 08. |
 
 # 4. Foreshadowing & payoff
 
 | Setup | Payoff | Catatan visual/produksi |
 |---|---|---|
-| Rumah terbakar (EP01) | EP03, EP13 | Rumah yang sama, papan lantai dan bekas hangus konsisten. |
-| Kalung dan permintaan Mbah agar Joko menjaganya (EP01) | EP02, EP12–13 | Bentuk lambang konsisten; jangan bocorkan kode 07 terlalu awal. |
-| Mbah hanya ingin Joko panjang umur (EP01 A) | EP02 | Bangun kehangatan sebelum kebenaran terungkap. |
-| Laras terkejut mendengar Surono (EP01 A) | EP04–06 | Reaksi tangan berhenti menjadi petunjuk visual. |
-| Foto Laras di balik ancaman (EP03) | EP04–06 | Membangun kecurigaan tanpa membenarkan semua tuduhan. |
-| Hendra memohon keselamatan anak (EP06) | EP13 | Motifnya kompleks, bukan pembebasan dari tanggung jawab. |
-| Dana Rp300 juta tidak terlacak (EP08) | EP12–13 (payoff belum eksplisit) | Kandidat penjelasan: dana tahap awal/biaya persembunyian; tentukan sebelum shooting. |
-| Raka mengundang ke kampus (EP09) | EP11–12 | Undangan dan kemarahan mahasiswa nyata; distribusi/pendanaan dimanfaatkan. |
-| Permintaan Sari agar memeriksa sumber dana (EP10) | EP14–15 | Skandal menguji integritas Joko. |
-| Retno menikmati peningkatan dukungan (EP15) | EP16–19 | Fase 4 dan kontrak merupakan rencana kontrol. |
-| Surat Surono tentang jangan menilai orang dari citranya (EP03) | EP14 | Orang baik pun harus bertanggung jawab. |
-| Impian sawah dan rumah baru (EP04, EP17) | EP20 | Kehidupan yang dulu dirancang orang lain akhirnya dipilih Joko sendiri. |
-| Enam kandidat gagal (EP12) | Post-credit EP20 | Garuda II dan Subjek 08, ruang untuk season berikutnya. |
+| Kalung liontin biru & pesan Mbah di halaman jemur (EP01) | EP02–03, EP13–14 | Pantulan senja di liontin menjadi pemicu seluruh misteri pasar. |
+| Rumah terbakar (EP02) | EP04, EP14 | Rumah yang sama, papan lantai dan bekas hangus konsisten. |
+| Kalung dan permintaan Mbah agar Joko menjaganya (EP02) | EP03, EP13–14 | Bentuk lambang konsisten; jangan bocorkan kode 07 terlalu awal. |
+| Mbah hanya ingin Joko panjang umur (EP02 A) | EP03 | Bangun kehangatan sebelum kebenaran terungkap. |
+| Laras terkejut mendengar Surono (EP02 A) | EP05–07 | Reaksi tangan berhenti menjadi petunjuk visual. |
+| Foto Laras di balik ancaman (EP04) | EP05–07 | Membangun kecurigaan tanpa membenarkan semua tuduhan. |
+| Hendra memohon keselamatan anak (EP07) | EP14 | Motifnya kompleks, bukan pembebasan dari tanggung jawab. |
+| Dana Rp300 juta tidak terlacak (EP09) | EP13–14 (payoff belum eksplisit) | Kandidat penjelasan: dana tahap awal/biaya persembunyian; tentukan sebelum shooting. |
+| Raka mengundang ke kampus (EP10) | EP12–13 | Undangan dan kemarahan mahasiswa nyata; distribusi/pendanaan dimanfaatkan. |
+| Permintaan Sari agar memeriksa sumber dana (EP11) | EP15–16 | Skandal menguji integritas Joko. |
+| Retno menikmati peningkatan dukungan (EP16) | EP17–20 | Fase 4 dan kontrak merupakan rencana kontrol. |
+| Surat Surono tentang jangan menilai orang dari citranya (EP04) | EP15 | Orang baik pun harus bertanggung jawab. |
+| Impian sawah dan rumah baru (EP05, EP18) | EP21 | Kehidupan yang dulu dirancang orang lain akhirnya dipilih Joko sendiri. |
+| Enam kandidat gagal (EP13) | Post-credit EP21 | Garuda II dan Subjek 08, ruang untuk season berikutnya. |
 
 # 5. Production guidelines
 
@@ -3110,7 +3141,7 @@ Feedback terbaru: versi A disukai karena dialog terasa hidup; versi B sebelumnya
 
 Strategi yang diusulkan: **narator sebagai pencerita percakapan**, bukan sebagai orang yang menjelaskan setiap gerakan. Ia boleh berkata, “Bang Sura datang dan meminta uang keamanan. Joko menatapnya, lalu bertanya, ‘Keamanan dari siapa?’” Kutipan jawaban tetap berurutan dan dapat disuarakan oleh narator yang sama. Gunakan transisi pendek untuk perubahan tempat/waktu, jangan menceritakan ekspresi yang sudah jelas terlihat.
 
-Contoh hybrid (adaptasi EP01, bukan pengganti naskah A/B):
+Contoh hybrid (adaptasi EP02, bukan pengganti naskah A/B):
 
 > Pagi itu, Joko baru saja membuka dagangannya ketika Bang Sura datang. Seperti biasa, semua pedagang langsung menunduk.
 >
@@ -3136,9 +3167,9 @@ Rencana setelah source code tersedia:
 
 1. Baca dialog/story nodes yang sudah digunakan oleh fitur Reels `projects/game-tiktok`.
 2. Ukur panjang tiap line/scene, penggunaan label speaker, jeda, pergantian narasi/dialog, serta format data story.
-3. Tentukan rasio hybrid lewat satu pilot EP01, bukan menerapkan angka pasti tanpa melihat implementasi.
+3. Tentukan rasio hybrid lewat satu pilot EP02, bukan menerapkan angka pasti tanpa melihat implementasi.
 4. Uji satu voice actor, subtitle, sinkronisasi scene, dan durasi aktual.
-5. Setelah gaya disetujui, adaptasi seluruh 20 episode menjadi Version C — Hybrid yang kompatibel dengan struktur project. Jangan mengubah plot canon tanpa persetujuan.
+5. Setelah gaya disetujui, adaptasi seluruh 21 episode menjadi Version C — Hybrid yang kompatibel dengan struktur project. Jangan mengubah plot canon tanpa persetujuan.
 
 ### POV narator
 
@@ -3150,24 +3181,24 @@ Naskah versi A asli dan narasi awal B sengaja dipertahankan. Daftar ini mencatat
 
 | Prioritas | Isu | Usulan untuk dibahas |
 |---|---|---|
-| Tinggi | Siapa penelepon EP01 yang berkata mengubur Joko, dan siapa wajah pejabat pada koran EP02? | Tentukan apakah orang yang sama; jika Hendra, ia harus konsisten dengan upaya menyelamatkan Joko. Jika orang berbeda, siapkan pengungkapan yang jelas. |
+| Tinggi | Siapa penelepon EP02 yang berkata mengubur Joko, dan siapa wajah pejabat pada koran EP03? | Tentukan apakah orang yang sama; jika Hendra, ia harus konsisten dengan upaya menyelamatkan Joko. Jika orang berbeda, siapkan pengungkapan yang jelas. |
 | Tinggi | Mengapa Bang Sura melapor lalu berbalik membantu? | Pilih motif penyesalan, kewajiban melapor, atau pelaporan yang sengaja terbatas; beri transisi visual yang dapat dipahami. |
-| Tinggi | Apa yang terjadi pada Mbah Karto EP03–15? | Jelaskan siapa yang menculik/menyelamatkan, dan mengapa tidak bisa pulang; Bang Sura bisa membantu mengevakuasi dan melindunginya. Jembatani kabar keselamatan lebih awal. |
-| Tinggi | Ayah Surono dianggap meninggal, tetapi EP13 menyebut Joko menangis di makam kosong. Makam kosong EP02 adalah milik Joko sendiri. | Bedakan makam Surono dan makam Joko. Klarifikasi dialog kontinuitas pada adaptasi berikutnya. |
+| Tinggi | Apa yang terjadi pada Mbah Karto EP04–16? | Jelaskan siapa yang menculik/menyelamatkan, dan mengapa tidak bisa pulang; Bang Sura bisa membantu mengevakuasi dan melindunginya. Jembatani kabar keselamatan lebih awal. |
+| Tinggi | Ayah Surono dianggap meninggal, tetapi EP14 menyebut Joko menangis di makam kosong. Makam kosong EP03 adalah milik Joko sendiri. | Bedakan makam Surono dan makam Joko. Klarifikasi dialog kontinuitas pada adaptasi berikutnya. |
 | Tinggi | Kalung berasal dari mana, mengapa Bang Sura mengenalinya, dan mengapa Surono memiliki kalung mirip? | Desain lambang serta asal-usulnya; bedakan kalung keluarga dan penanda program jika diperlukan. |
 | Tinggi | Mengapa Subjek 07 dipilih dan bagaimana proyek dapat terus berjalan setelah mengira Joko meninggal? | Bedakan pihak yang menganggap Joko mati dan pihak yang mengetahui persembunyiannya; pilih titik aktivasi ulang. |
 | Tinggi | Dana Rp300 juta tak terlacak tidak mendapat payoff eksplisit. | Hubungkan dengan fase awal proyek, perlindungan Joko, atau kesalahan Surono yang berbeda. Jangan otomatis menganggap dana itu membuktikan tindak pidana. |
-| Tinggi | Kunci dalam kotak EP03 belum digunakan. | Kaitkan dengan tempat penyimpanan arsip asli atau hapus dari shooting script jika tidak memiliki payoff. |
-| Tinggi | EP19 tanda tangan palsu, tetapi EP20 belum menunjukkan penyelesaian pemeriksaan secara rinci. | Tegaskan hasil pemeriksaan forensik dan pertanggungjawaban pelaku tanpa mengubah pesan reformasi. |
+| Tinggi | Kunci dalam kotak EP04 belum digunakan. | Kaitkan dengan tempat penyimpanan arsip asli atau hapus dari shooting script jika tidak memiliki payoff. |
+| Tinggi | EP20 tanda tangan palsu, tetapi EP21 belum menunjukkan penyelesaian pemeriksaan secara rinci. | Tegaskan hasil pemeriksaan forensik dan pertanggungjawaban pelaku tanpa mengubah pesan reformasi. |
 | Tinggi | Joko maju sebagai Presiden setelah dugaan pendanaan ilegal. | Sisipkan hasil pemeriksaan, penyelesaian hukum, dan pemenuhan syarat pencalonan dalam dunia fiksi sebelum kemenangan. Hindari penyederhanaan hukum. |
-| Sedang | Rekaman EP06 sangat lama; bagaimana Laras memperolehnya, siapa dua suara lain dan kapan direkam? | Pilih asal arsip dan cara Laras mendapat akses; ungkap identitas melalui bukti. |
+| Sedang | Rekaman EP07 sangat lama; bagaimana Laras memperolehnya, siapa dua suara lain dan kapan direkam? | Pilih asal arsip dan cara Laras mendapat akses; ungkap identitas melalui bukti. |
 | Sedang | Laras bertahun-tahun merahasiakan nama belakangnya; Hendra membiayai kampanye meski pernah menyelamatkan Joko. | Jelaskan hubungan keluarga yang disembunyikan, perubahan sikap Hendra, serta konsekuensi bagi masing-masing. |
 | Sedang | Lompatan empat tahun dan pernikahan hanya terlihat dalam foto. | Tambah montase singkat rekonsiliasi, koperasi, pemulihan identitas administratif, dan proses politik. |
-| Sedang | EP10 menyebut Bupati di Solo. Kota Surakarta dipimpin wali kota, sedangkan Bupati memimpin kabupaten. | Tentukan lokasi sebagai kabupaten fiktif sekitar Solo atau gunakan Wali Kota pada adaptasi, jika ingin kesesuaian administratif. |
-| Sedang | Master timeline relatif, tanggal 17 Agustus 2006 dan ucapan “dua puluh tahun” EP13 perlu konsisten. | Tetapkan tahun dan usia karakter; dialog EP13 perlu mempertimbangkan lompatan waktu EP10. |
+| Sedang | EP11 menyebut Bupati di Solo. Kota Surakarta dipimpin wali kota, sedangkan Bupati memimpin kabupaten. | Tentukan lokasi sebagai kabupaten fiktif sekitar Solo atau gunakan Wali Kota pada adaptasi, jika ingin kesesuaian administratif. |
+| Sedang | Master timeline relatif, tanggal 17 Agustus 2006 dan ucapan “dua puluh tahun” EP14 perlu konsisten. | Tetapkan tahun dan usia karakter; dialog EP14 perlu mempertimbangkan lompatan waktu EP11. |
 | Sedang | Usia Mpus dan Mbah pada akhir masa jabatan. | Pilih epilog realistis atau pendekatan visual simbolik; jangan diam-diam mengubah identitas. |
 | Sedang | Peran Pak Slamet, Hendra, dan Retno setelah persidangan. | Tentukan hasil penyelidikan masing-masing; jangan anggap pelanggaran otomatis terbukti tanpa proses cerita. |
-| Sedang | Dialog EP01B menyebut tak seorang pun tahu Joko hidup padahal Karto/Hendra tahu; Joko mengatakan tidak punya sawah sendiri sementara ia menggarap sawah warisan. | Pada adaptasi hybrid, spesifikasikan “publik tidak tahu”, serta status kepemilikan/penguasaan sawah. |
+| Sedang | Dialog EP02B menyebut tak seorang pun tahu Joko hidup padahal Karto/Hendra tahu; Joko mengatakan tidak punya sawah sendiri sementara ia menggarap sawah warisan. | Pada adaptasi hybrid, spesifikasikan “publik tidak tahu”, serta status kepemilikan/penguasaan sawah. |
 | Sedang | Episode 14–20 memadatkan proses penyelidikan, pemilu, pelantikan, dan reformasi. | Buat montase transisi waktu jelas, pilih prosedur hukum/politik fiktif yang konsisten. |
 | Rendah | Kang Darmo dan beberapa aset lama belum banyak dipakai. | Beri peran sebagai saksi koperasi/teman pasar jika memperkuat cerita; jangan memaksakan semua aset. |
 | Rendah | Identitas narator (Dika atau anonim) belum menjadi canon. | Putuskan sebelum Season 2; jangan menambah post-credit baru yang berkonflik dengan Garuda II. |

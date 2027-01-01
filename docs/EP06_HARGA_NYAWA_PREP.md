@@ -1,6 +1,6 @@
 # Episode 6 Production Prep — *Harga Sebuah Nyawa* (`ep06`)
 
-> **Sumber Canon:** EP05 (*Harga Sebuah Nyawa*) di [REELS_MASTER_STORY_BIBLE.md](./REELS_MASTER_STORY_BIBLE.md)
+> **Sumber Canon:** EP06 (*Harga Sebuah Nyawa*) di [REELS_MASTER_STORY_BIBLE.md](./REELS_MASTER_STORY_BIBLE.md)
 > **Aturan Visual:** Wajib mengikuti [REELS_ASSET_REFERENCE.md](./REELS_ASSET_REFERENCE.md) dan skill [reels-visual-continuity](../.agents/skills/reels-visual-continuity/SKILL.md) (true chunky 16-bit/32-bit pixel art, outline `#1b1429`, Bayer dithering, ground plane 60%–100% datar).
 
 ---
