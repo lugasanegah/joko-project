@@ -2,9 +2,11 @@ import type { ReelsEpisode } from './episodes';
 
 const ease = (x: number) => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, x)))) / 2;
 
+export const openingFlashSec = 4.62;
+
 export function openingMotion(t: number) {
   // The two camera setups meet at peak light. The final shot shares the planting pose.
-  const cut = 4.62;
+  const cut = openingFlashSec;
   return {
     t, landed: t >= cut,
     dive: ease((t - 3.46) / 1.32),

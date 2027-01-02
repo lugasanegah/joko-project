@@ -65,11 +65,58 @@ test('the first episode is Pematang, with the old market teaser available separa
   assert.equal(first.partNumber, 1);
   assert.equal(first.id, 'ep01');
   assert.equal(first.episodeTitle, 'Di Ujung Pematang');
-  assert.equal(first.beats, silent.beats);
-  assert.equal(first.silent, true);
+  assert.equal(first.silent, false);
+  assert.equal(first.narrationTrack, '/reels/ep01-sena-bgm.mp3');
+  assert.ok(existsSync('public' + first.narrationTrack));
+  assert.ok(existsSync('public/reels/ep01-sena.mp3'), 'retain clean voice for remixing');
+  assert.equal(silent.narrationTrack, undefined);
+  assert.deepEqual(first.beats.map(b => b.captions), silent.beats.map(b => b.captions));
+  const clock = timeline(first);
+  assert.ok(Math.abs(clock.duration - 226.096) < 0.001);
+  for (const [time, id] of [[82.634, 'laras'], [142.716, 'mpus'], [196.255, 'kalung'], [221.451, 'pesan']] as const) {
+    assert.notEqual(clock.at(time - 0.001).beatId, id);
+    assert.equal(clock.at(time + 0.001).beatId, id);
+  }
+  assert.equal(clock.at(224.095).speech < 1, true);
+  assert.equal(clock.at(224.097).speech, 1);
+  assert.equal(clock.at(6).beatId, 'awal');
+  assert.deepEqual(clock.cues, []);
+  for (const [i, beat] of first.beats.entries()) {
+    let time = clock.starts[i];
+    for (const [page, duration] of beat.captionDurationsSec!.entries()) {
+      assert.ok(duration > 0);
+      const frame = clock.at(time + duration / 2);
+      assert.equal(frame.beatId, beat.id);
+      assert.equal(frame.page, page);
+      time += duration;
+    }
+    for (const actor of beat.actors) {
+      const shotEnd = beat.fallbackDurationSec * (beat.weeks?.at ?? 1);
+      if (actor.arrival) assert.ok(actor.arrival < shotEnd, beat.id);
+      if (actor.beforeReaction) assert.ok(actor.beforeReaction.untilSec < shotEnd, beat.id);
+    }
+  }
   assert.equal(episode.id, 'pasar');
   assert.equal(episode.partNumber, 0);
   assert.equal(episode.soundtrackId, 'ep01');
+});
+
+test('EP01 introduces Joko, echoes the lunch joke and leaves the locket unexplained', () => {
+  const ep = REELS_EPISODES.ep01;
+  const text = ep.beats.flatMap(b => b.captions).join(' ');
+  assert.match(text, /^Namanya Joko\. Petani muda dari Solo\./);
+  assert.match(text, /dua potong.*Satu buat Joko, satu buat Mbah.*Satu buat Mbah, satu buat Oyen/);
+  assert.match(text, /Laras.*memiringkan kepala.*sapaan itu tetap ada/);
+  assert.match(text, /Berangkat berdua, pulang bertiga/);
+  assert.deepEqual(ep.beats.slice(-5).map(b => [b.id, b.speaker]), [
+    ['besok', 'joko'], ['simpan', 'karto'], ['copet', 'joko'], ['diam', undefined], ['pesan', 'karto'],
+  ]);
+  assert.match(ep.beats.at(-2)!.narration, /Mbah terdiam/);
+  assert.equal(ep.beats.at(-1)!.narration, '“Mbah takut ada yang mengenalinya, Le.”');
+  const script = readFileSync('docs/REELS_MASTER_STORY_BIBLE.md', 'utf8')
+    .split('<a id="ep01"></a>')[1].split('<a id="ep02"></a>')[0];
+  const spoken = script.split('\n').filter(line => line && !/^[#*>\[]/.test(line));
+  assert.equal(spoken.join(' '), text);
 });
 
 test('the six-second title leads into planting without retiming the story', () => {
@@ -226,8 +273,9 @@ test('EP02 uses Sena by default and preserves both Dika mixes with their origina
   assert.ok(existsSync('public' + voiceOnly.narrationTrack));
   assert.deepEqual(timeline(voiceOnly).starts, timeline(dika).starts);
   assert.equal(timeline(voiceOnly).duration, timeline(dika).duration);
-  assert.deepEqual(ep.beats.map(b => b.captions), dika.beats.map(b => b.captions));
-  assert.equal(ep.beats.flatMap(b => b.captions).length, 80);
+  assert.deepEqual(ep.beats.slice(5).map(b => b.captions), dika.beats.slice(4).map(b => b.captions));
+  assert.equal(ep.beats.flatMap(b => b.captions).length, 81);
+  assert.equal(dika.beats[2].narration, 'Ia berpesan agar besok hanya satu nama yang muncul di berita.');
   const clock = timeline(ep);
   for (const [time, id] of [[17.72, 'sawah'], [62.772, 'sura'], [96.222, 'pukul'], [160.337, 'telepon']] as const) {
     assert.equal(clock.at(time + 0.001).beatId, id);
@@ -235,8 +283,45 @@ test('EP02 uses Sena by default and preserves both Dika mixes with their origina
   }
 });
 
+test('Sena · two men speak in turn between the fire narration and the cry', () => {
+  const ep = REELS_EPISODES.ep02;
+  const fire = ep.beats.slice(0, 5);
+  assert.deepEqual(fire.map(b => b.id), ['kebakaran', 'diDalam', 'perintah', 'baikPak', 'tangis']);
+  assert.deepEqual(fire.map(b => b.speaker), [undefined, undefined, 'priaMisterius', 'priaKedua', undefined]);
+  assert.equal(fire[0].narration, 'Dari dalam rumah yang terbakar itu, seorang anak menangis memanggil bapaknya.');
+  assert.equal(fire[1].narration, 'Dua pria di halaman mendengarnya. Tak satu pun menyahut.');
+  assert.equal(fire[2].narration, '“Besok, aku mau hanya satu nama yang muncul di berita.”');
+  assert.equal(fire[3].narration, '“Baik, Pak.”');
+  assert.equal(fire[4].narration, 'Lalu, tangis itu berhenti.');
+  for (const [i, beat] of fire.entries()) {
+    assert.deepEqual(beat.actors.map(a => a.who), ['priaMisterius', 'priaKedua']);
+    if (i) {
+      assert.equal(beat.zoom![0], fire[i-1].zoom![1]);
+      assert.equal(beat.camera[0], fire[i-1].camera[1]);
+    }
+  }
+  const clock = timeline(ep);
+  assert.equal(clock.at(9.5).beatId, 'perintah');
+  assert.equal(clock.at(13.7).beatId, 'baikPak');
+  assert.equal(clock.at(14.8).beatId, 'tangis');
+});
+
+test('Sena · the fire cuts to black after the last words and holds until the field', () => {
+  const ep = REELS_EPISODES.ep02;
+  const clock = timeline(ep);
+  const last = ep.beats[clock.at(17.4).beatIndex];
+  assert.equal(last.id, 'tangis');
+  assert.equal(last.effect, 'cutToBlack');
+  assert.equal(last.tailPauseSec, 0.6);
+  assert.ok(clock.at(17.11).speech < 1);
+  assert.equal(clock.at(17.13).speech, 1);
+  assert.equal(clock.at(17.71).beatId, 'tangis');
+  assert.equal(clock.at(17.73).beatId, 'sawah');
+});
+
 for (const [key, duration, cut] of [['ep02', 179.8, 175.267], ['ep02_dika_bgm', 168.59, 164]] as const) {
-  test(key + ' keeps all 59 shots and times each caption to the full narration', () => {
+  const sena = key === 'ep02';
+  test(key + ' keeps the original shots and times each caption to the full narration', () => {
     const ep = REELS_EPISODES[key], archive = REELS_EPISODES.ep02_storyteller;
     assert.equal(ep.id, key);
     assert.notEqual(ep.id, archive.id);
@@ -244,13 +329,13 @@ for (const [key, duration, cut] of [['ep02', 179.8, 175.267], ['ep02_dika_bgm', 
     const clock = timeline(ep, { kebakaran: 42 });
     assert.deepEqual(clock.cues, []);
     assert.ok(Math.abs(clock.duration - duration) < 0.001);
-    assert.equal(ep.beats.length, 59);
-    assert.equal(ep.beats.flatMap(b => b.captions).join(' ').split(/\s+/).length, 356);
+    assert.deepEqual(ep.beats.filter(b => b.id !== 'baikPak').map(b => b.id), archive.beats.map(b => b.id));
+    assert.equal(ep.beats.length, sena ? 60 : 59);
+    assert.equal(ep.beats.flatMap(b => b.captions).join(' ').split(/\s+/).length, sena ? 352 : 356);
     assert.deepEqual(ep.beats.filter(b => !b.captions.length).map(b => b.id), ['alasan', 'kenal', 'serius']);
     ep.beats.forEach((beat, i) => {
-      const old = archive.beats[i];
-      assert.equal(beat.id, old.id);
-      assert.deepEqual(beat.actors, old.actors);
+      const old = archive.beats.find(b => b.id === (beat.id === 'baikPak' ? 'perintah' : beat.id))!;
+      if (!sena || !['perintah', 'baikPak'].includes(beat.id)) assert.deepEqual(beat.actors, old.actors);
       assert.equal(beat.illustration, old.illustration);
       assert.equal(beat.pendant, old.pendant);
       assert.equal(beat.narration, beat.captions.join(' '));
@@ -264,13 +349,14 @@ for (const [key, duration, cut] of [['ep02', 179.8, 175.267], ['ep02_dika_bgm', 
         assert.equal(frame.page, page);
         t += seconds;
       });
-      if (beat.captions.length) assert.ok(Math.abs(t - (clock.starts[i + 1] ?? clock.duration)) < 1e-6);
+      if (beat.captions.length) assert.ok(Math.abs(t + beat.tailPauseSec - (clock.starts[i + 1] ?? clock.duration)) < 1e-6);
     });
   });
 
   test(key + ' labels direct quotes only and pauses on black before the last line', () => {
     const ep = REELS_EPISODES[key];
     assert.deepEqual(ep.beats.filter(b => b.speaker || b.offscreenSpeaker).map(b => [b.id, b.speaker ?? b.offscreenSpeaker]), [
+      ...(sena ? [['perintah', 'priaMisterius'], ['baikPak', 'priaKedua']] : []),
       ['aman', 'joko'], ['jawab', 'sura'], ['kamu', 'joko'], ['tahu', 'laras'], ['mengelak', 'laras'],
       ['mustahil', 'Suara di telepon'], ['kubur', 'Suara di telepon'],
     ]);
@@ -742,9 +828,9 @@ test('the crooked rows stay on the right of the seated pair through Laras’s en
 });
 
 test('Oyen changes who gets the two pieces of fish at lunch', () => {
-  assert.match(scene('ikan').narration, /Satu untuk Joko, satu untuk Mbah/);
-  assert.match(scene('mpus').narration, /ikan goreng/);
-  assert.match(scene('oyen').narration, /Oyen/);
+  assert.match(scene('ikan').narration, /Satu buat Joko, satu buat Mbah/);
+  assert.match(scene('mpus').narration, /Pus… Pus…/);
+  assert.match(scene('oyen').narration, /ikan goreng.*Oyen/);
   assert.match(scene('gurau').narration, /Satu buat Mbah, satu buat Oyen/);
   assert.match(scene('gurau').captions.at(-1)!, /gendong/);
 });

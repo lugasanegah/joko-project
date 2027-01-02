@@ -1,4 +1,4 @@
-import { pematang } from './pematang';
+import { pematang, pematangNarasi } from './pematang';
 import { pasarSolo } from './pasarSolo';
 import { pasarSoloDika, pasarSoloSena } from './pasarSoloNarasi';
 import { makamTanpaMayat } from './makamTanpaMayat';
@@ -157,7 +157,7 @@ const marketTeaser: ReelsEpisode = {
 };
 
 export const REELS_EPISODES: Record<string, ReelsEpisode> = {
-  ep01: { ...pematang, id: 'ep01' },
+  ep01: pematangNarasi,
   ep02: pasarSoloSena,
   ep02_dika_bgm: { ...pasarSoloDika, id: 'ep02_dika_bgm', narrationTrack: '/reels/ep02-dika-bgm.mp3' },
   ep02_dika: { ...pasarSoloDika, id: 'ep02_dika' },

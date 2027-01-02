@@ -1,9 +1,9 @@
-import type { Actor, ReelsEpisode } from './episodes';
+import type { Actor, ReelsBeat, ReelsEpisode } from './episodes';
 import { pasarSolo } from './pasarSolo';
 
 type Cue = {
   id: string;
-  // Absolute page ends in each master. Both use the same words and shots.
+  // Absolute page ends for text shared by both recordings.
   pages: [senaMs: number, dikaMs: number, text: string][];
   speaker?: Actor | 'telepon';
   leadMs?: number;
@@ -12,10 +12,6 @@ type Cue = {
 
 // Keep reaction shots silent. Only direct quotes get a character label.
 const cues: Cue[] = [
-  { id: 'kebakaran', pages: [[1716, 1465, 'Dua puluh tahun lalu,'], [4357, 4000, 'sebuah rumah di pinggiran Solo terbakar.']] },
-  { id: 'diDalam', pages: [[7430, 6678, 'Di luar, seorang pria baru saja mendapat kabar'], [9675, 8670, 'bahwa anak itu masih di dalam.']] },
-  { id: 'perintah', pages: [[12044, 10463, 'Ia berpesan agar besok'], [14644, 12910, 'hanya satu nama yang muncul di berita.']] },
-  { id: 'tangis', pages: [[17720, 15810, 'Lalu terdengar tangis seorang anak.']] },
   { id: 'sawah', pages: [[19625, 17393, 'Dua puluh tahun kemudian,'], [21482, 18860, 'sambil memanen padi,']] },
   { id: 'tv', pages: [[23507, 20493, 'Joko berjanji akan membelikan'], [25511, 22430, 'Mbah Karto TV baru.']] },
   { id: 'lama', pages: [[28030, 24750, 'TV yang lama sebetulnya masih nyala.']] },
@@ -74,30 +70,60 @@ const cues: Cue[] = [
 ];
 
 function narratedBeats(narrator: 'sena' | 'dika'): ReelsEpisode['beats'] {
-  if (cues.length !== pasarSolo.beats.length) throw new Error('EP02 shot count changed');
+  const [fire, listeners, order, cry, ...remaining] = pasarSolo.beats;
+  if ([fire, listeners, order, cry].map(b => b.id).join(',') !== 'kebakaran,diDalam,perintah,tangis') {
+    throw new Error('EP02 prologue changed');
+  }
+  if (cues.length !== remaining.length) throw new Error('EP02 shot count changed');
   const track = narrator === 'sena' ? 0 : 1;
   let cursor = 0;
-  return pasarSolo.beats.map((shot, index) => {
-    const { id, speaker, pages, leadMs = 0, holdUntilMs } = cues[index];
-    if (id !== shot.id) throw new Error('Expected EP02 shot ' + id);
+  function timed(shot: ReelsBeat, speaker: Cue['speaker'], pages: [number, string][], leadMs = 0, holdUntilMs?: number): ReelsBeat {
     const start = cursor + leadMs;
     cursor = start;
-    const captions = pages.map(([, , text]) => text);
-    const captionDurationsSec = pages.map(page => {
-      const end = page[track];
+    const captions = pages.map(([, text]) => text);
+    const captionDurationsSec = pages.map(([end]) => {
       const duration = end - cursor;
       cursor = end;
       return duration / 1000;
     });
-    if (holdUntilMs !== undefined) cursor = holdUntilMs[track];
+    // A hold after a caption is a transition. A shot without text holds the reaction itself.
+    const tailMs = pages.length && holdUntilMs !== undefined ? holdUntilMs - cursor : 0;
+    if (holdUntilMs !== undefined) cursor = holdUntilMs;
     return {
       ...shot,
       narration: captions.join(' '), captions, captionDurationsSec,
       speaker: speaker === 'telepon' ? undefined : speaker,
       offscreenSpeaker: speaker === 'telepon' ? 'Suara di telepon' : undefined,
-      leadSec: leadMs / 1000, fallbackDurationSec: (cursor - start) / 1000, tailPauseSec: 0,
+      leadSec: leadMs / 1000, fallbackDurationSec: (cursor - start - tailMs) / 1000, tailPauseSec: tailMs / 1000,
     };
+  }
+
+  // Each recording has its own prologue. Both pick up the shared script at the field.
+  const [leader, aide] = order.actors;
+  const opening = narrator === 'sena' ? [
+    timed(fire, undefined, [[2440, 'Dari dalam rumah yang terbakar itu,'], [5250, 'seorang anak menangis memanggil bapaknya.']]),
+    timed(listeners, undefined, [[7580, 'Dua pria di halaman mendengarnya.'], [9430, 'Tak satu pun menyahut.']]),
+    timed({
+      ...order, zoom: [1.045, 1.08], camera: [0.12, -0.06],
+      actors: [leader, { ...aide, frames: [[0, 2]] }],
+    }, 'priaMisterius', [[10990, '“Besok, aku mau'], [13390, 'hanya satu nama yang muncul di berita.”']]),
+    timed({
+      ...order, id: 'baikPak', zoom: [1.08, 1.09], camera: [-0.06, -0.12],
+      actors: [{ ...leader, frames: [[0, 0]] }, { ...aide, frames: [[0, 2], [0.24, 3]] }],
+    }, 'priaKedua', [[14680, '“Baik, Pak.”']]),
+    timed(cry, undefined, [[17120, 'Lalu, tangis itu berhenti.']], 0, 17720),
+  ] : [
+    timed(fire, undefined, [[1465, 'Dua puluh tahun lalu,'], [4000, 'sebuah rumah di pinggiran Solo terbakar.']]),
+    timed(listeners, undefined, [[6678, 'Di luar, seorang pria baru saja mendapat kabar'], [8670, 'bahwa anak itu masih di dalam.']]),
+    timed(order, undefined, [[10463, 'Ia berpesan agar besok'], [12910, 'hanya satu nama yang muncul di berita.']]),
+    timed(cry, undefined, [[15810, 'Lalu terdengar tangis seorang anak.']]),
+  ];
+  const rest = remaining.map((shot, index) => {
+    const cue = cues[index];
+    if (cue.id !== shot.id) throw new Error('Expected EP02 shot ' + cue.id);
+    return timed(shot, cue.speaker, cue.pages.map(page => [page[track], page[2]]), cue.leadMs, cue.holdUntilMs?.[track]);
   });
+  return [...opening, ...rest];
 }
 
 export const pasarSoloSena: ReelsEpisode = {

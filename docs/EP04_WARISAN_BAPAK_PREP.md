@@ -1,6 +1,8 @@
 # Episode 4 Production Prep — *Warisan Bapak* (`ep04`)
 
 > **Sumber Canon:** EP04 (*Warisan Bapak*) di [REELS_MASTER_STORY_BIBLE.md](./REELS_MASTER_STORY_BIBLE.md)
+> **Suara** · Sena membacakan seluruh naskah. Gunakan teks master untuk rekaman. Kutipan di tabel di bawah memandu ekspresi dan label tokoh di layar.
+>
 > **Aturan Visual:** Wajib mengikuti [REELS_ASSET_REFERENCE.md](./REELS_ASSET_REFERENCE.md) dan skill [reels-visual-continuity](../.agents/skills/reels-visual-continuity/SKILL.md) (true chunky 16-bit/32-bit pixel art, outline `#1b1429`, Bayer dithering, ground plane 60%–100% datar tanpa halangan).
 
 ---
@@ -33,7 +35,7 @@ Tidak perlu generate ulang sprite karakter utama karena seluruh adegan Episode 4
 | **Hook** | `00:00–00:15` | Cutscene `ep04-kotak-foto-surono.png` (`zoom: [1.0, 1.09]`) | Narasi: *"Selama dua puluh tahun, Joko percaya bahwa ayahnya meninggal karena kecelakaan."* → `cutToBlack` |
 | **Rumah Tua** | `00:15–00:40` | Stage `ep04-rumah-tua-hangus.png` + parallax `ep04-parallax-kayu-hangus.png` | Joko (`0 → 3 → 4`, tertegun melihat bekas hangus) & Mbah Karto (`3 → 6`, membawa lentera lalu diam mengangkat papan lantai). |
 | **Foto Lama** | `00:40–01:05` | Cutscene `ep04-kotak-foto-surono.png` ↔ Stage dialog Joko & Mbah Karto | Joko syok (`3 → 5`: *"Pak Hendra?"*, *"Dicuri?"*), Mbah Karto berat hati (`6`: *"Dicuri dengan dokumen yang terlihat sah."*). |
-| **Surat Surono** | `01:05–01:30` | Cutscene `ep04-surat-surono.png` (`zoom: [1.0, 1.07]`) → Stage | Voice-over Bapak (*"Le, kalau suatu hari kamu membaca surat ini..."*). Joko mendesak (`6`) → **SFX kaca pecah!** |
+| **Surat Surono** | `01:05–01:30` | Cutscene `ep04-surat-surono.png` (`zoom: [1.0, 1.07]`) → Stage | Sena mengutip surat Surono (*"Le, jangan cepat percaya sama orang..."*). Joko mendesak (`6`) → **SFX kaca pecah!** |
 | **Pemadaman** | `01:30–01:48` | Effect `blackout` (layar gelap total: *"Mbah?"* + langkah kaki) → Stage hanya Joko sendiri (`1 → 5`: *"MBAH!"*) → Cutscene `ep04-pintu-belakang-kosong.png` | Efek lampu padam total lalu nyala korek api/lentera (bisa reuse radial glow seperti `lanternReveal`!), Mbah Karto lenyap! |
 | **Cliffhanger** | `01:48–02:00` | Intertitle ketik ancaman (`BERHENTI MENCARI ORANG MATI, JIKA KAMU MASIH INGIN HIDUP.`) → Cutscene `ep04-ancaman-laras.png` (`sfx: cutscene_dung`, `cutToBlack`) | Joko membalik kertas → **foto Laras** terungkap → *CUT TO BLACK!* |
 

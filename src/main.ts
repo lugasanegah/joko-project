@@ -1,6 +1,7 @@
 import './styles.css';
 import { io } from 'socket.io-client';
 import { GameEngine, WEB_CHOICE_LAYOUT } from './game/GameEngine';
+import { startLittleFighterMode } from './little-fighter/setupPanel';
 import { ReelsEngine } from './reels/ReelsEngine';
 import { startPreview } from './reels/preview';
 import type { CinemaMode } from './story/StoryManager';
@@ -12,7 +13,8 @@ import type {
 } from './types';
 
 const params = new URLSearchParams(window.location.search);
-const isReelsMode = params.get('reels') === '1';
+const isLittleFighter = params.get('lf') === '1' || params.get('mode') === 'lf';
+const isReelsMode = !isLittleFighter && params.get('reels') === '1';
 const isObsMode = params.get('obs') === '1' || params.get('clean') === '1' || isReelsMode;
 const recordMode = params.get('record') === '1';
 const rawCinema = params.get('cinema');
@@ -26,7 +28,9 @@ document.body.classList.toggle('web-play-mode', isWebPlay);
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
 
-if (isReelsMode) {
+if (isLittleFighter) {
+  startLittleFighterMode(canvas, isObsMode);
+} else if (isReelsMode) {
   document.body.classList.add('reels-mode');
   const episodeId = params.get('ep') ?? 'ep01';
   const reels = new ReelsEngine(canvas, episodeId);

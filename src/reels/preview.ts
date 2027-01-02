@@ -60,7 +60,9 @@ export async function startPreview(reels: ReelsEngine, canvas: HTMLCanvasElement
   const showChoices = clean ? undefined : installChoices(reels, canvas, render);
   function render() {
     const frame = reels.seek(position);
-    bar.classList.toggle('reel-quiet', !paused && reels.episode.beats[frame.beatIndex].mode === 'intertitle');
+    const beat = reels.episode.beats[frame.beatIndex];
+    const black = beat.effect === 'cutToBlack' && frame.speech === 1;
+    bar.classList.toggle('reel-quiet', !paused && (beat.mode === 'intertitle' || black));
     showChoices?.(frame.beatIndex === frame.totalBeats - 1);
   }
   const fixed = usesCaptionTiming(reels.episode);

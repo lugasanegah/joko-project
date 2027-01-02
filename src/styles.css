@@ -254,31 +254,42 @@ button.secondary {
 }
 
 @media (max-width: 760px) {
-  body.web-play-mode {
-    overflow: auto;
+  body:not(.obs-mode):not(.reels-mode) {
+    overflow-y: auto;
+    overflow-x: hidden;
   }
 
-  .web-play-mode #app {
+  body:not(.obs-mode):not(.reels-mode) #app {
     flex-direction: column;
     height: auto;
+    min-height: 100dvh;
+    width: 100%;
     padding: 8px;
     gap: 12px;
+    justify-content: flex-start;
   }
 
-  .web-play-mode .stage-wrapper {
-    width: min(100%, calc(56.25svh - 9px));
+  body:not(.obs-mode):not(.reels-mode) .stage-wrapper {
+    width: min(100%, calc(76dvh * 9 / 16));
     height: auto;
+    max-height: 76dvh;
     flex: none;
   }
 
-  .web-play-mode .dev-panel {
+  body:not(.obs-mode):not(.reels-mode) .dev-panel {
     width: min(100%, 420px);
     height: auto;
     max-height: none;
   }
 
-  .web-play-mode #event-log {
+  body:not(.obs-mode):not(.reels-mode) #event-log {
     max-height: 180px;
+  }
+
+  body.obs-mode .stage-wrapper {
+    width: min(100vw, 56.25dvh);
+    height: auto;
+    max-height: 100dvh;
   }
 }
 

@@ -383,7 +383,7 @@ export class ReelsEngine {
     if (f.local < 0.65 && this.episode.beats[f.beatIndex - 1]?.effect === 'cutToBlack') {
       c.save();
       c.globalAlpha = 1 - ease(f.local / 0.65);
-      c.fillStyle = '#050410';
+      c.fillStyle = this.episode.beats[f.beatIndex - 1].location === 'kebakaran' ? '#000' : '#050410';
       c.fillRect(0, 0, 1080, 1920);
       c.restore();
     }
@@ -391,7 +391,7 @@ export class ReelsEngine {
       c.save();
       const elapsed = f.local - f.duration + b.tailPauseSec;
       c.globalAlpha = b.effect === 'cutToBlack' ? Number(elapsed >= 0) : ease(elapsed / 1.15);
-      c.fillStyle = '#050410';
+      c.fillStyle = fire ? '#000' : '#050410';
       c.fillRect(0, 0, 1080, 1920);
       c.restore();
     }
