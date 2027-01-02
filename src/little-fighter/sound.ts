@@ -4,6 +4,7 @@ export type SoundEvent =
   | 'knockdown'
   | 'ko'
   | 'baseHit'
+  | 'baseCollapse'
   | 'pickup'
   | 'throw'
   | 'drink'
@@ -20,7 +21,11 @@ export type SoundEvent =
   | 'skillDrain'
   | 'skillRally'
   | 'skillRoot'
-  | 'skillCat';
+  | 'skillCat'
+  | 'skillSlash'
+  | 'skillRoar'
+  | 'skillDice'
+  | 'skillChain';
 
 // Javanese Slendro-inspired 16-bit arcade beat-'em-up pentatonic scale (Hz)
 const SLENDRO_LEAD = [
@@ -178,6 +183,13 @@ export class LittleFighterAudio {
         this.tone(220, 'sawtooth', 0.28, 0.36, out, t, 48);
         this.noise(0.18, 0.28, 900, 'lowpass', out, t);
         break;
+      case 'baseCollapse':
+        this.tone(105, 'triangle', 0.32, 0.42, out, t, 34);
+        this.noise(0.38, 0.32, 540, 'lowpass', out, t);
+        for (const delay of [0.04, 0.16, 0.29]) {
+          this.noise(0.07, 0.18, 1650, 'bandpass', out, t + delay);
+        }
+        break;
       case 'baseHit':
         this.tone(115, 'square', 0.14, 0.32, out, t, 48);
         this.noise(0.09, 0.28, 700, 'lowpass', out, t);
@@ -264,6 +276,36 @@ export class LittleFighterAudio {
         this.tone(760, 'triangle', 0.12, 0.28, out, t, 1180);
         this.tone(1180, 'triangle', 0.16, 0.26, out, t + 0.11, 690);
         this.noise(0.08, 0.2, 2600, 'highpass', out, t + 0.06);
+        break;
+      case 'skillSlash':
+        // Triple rapid blade/fist slash whoosh for Bandit's Tebasan Kilat
+        for (const [i, delay] of [0, 0.09, 0.18].entries()) {
+          this.noise(0.09, 0.3, 2400 + i * 450, 'bandpass', out, t + delay);
+          this.tone(720 + i * 160, 'sawtooth', 0.08, 0.22, out, t + delay, 220);
+        }
+        break;
+      case 'skillRoar':
+        // Street-brawler intimidating roar & shockwave for Bandit's Gertak Pasar
+        this.tone(185, 'sawtooth', 0.34, 0.36, out, t, 78);
+        this.tone(110, 'square', 0.28, 0.22, out, t + 0.04, 58);
+        this.noise(0.28, 0.3, 760, 'bandpass', out, t);
+        break;
+      case 'skillDice':
+        // Rattling dice clatter followed by heavy impact slam for Penjudi's Dadu Kematian
+        for (const [i, delay] of [0, 0.045, 0.09, 0.135].entries()) {
+          this.tone(1180 + (i % 2) * 340, 'triangle', 0.032, 0.24, out, t + delay, 820);
+          this.noise(0.025, 0.2, 3400, 'bandpass', out, t + delay);
+        }
+        this.tone(145, 'sawtooth', 0.26, 0.42, out, t + 0.17, 38);
+        this.noise(0.2, 0.3, 620, 'lowpass', out, t + 0.17);
+        break;
+      case 'skillChain':
+        // Metallic clinking chain rattle & lock snap for Penjudi's Jerat Hutang
+        for (const [i, delay] of [0, 0.06, 0.12, 0.19].entries()) {
+          this.tone(1620 + i * 190, 'square', 0.055, 0.14, out, t + delay, 1100);
+          this.noise(0.045, 0.22, 4200, 'highpass', out, t + delay);
+        }
+        this.tone(190, 'triangle', 0.24, 0.32, out, t + 0.2, 74);
         break;
     }
   }

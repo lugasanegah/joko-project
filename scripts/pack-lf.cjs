@@ -11,10 +11,15 @@ function write(name, png) {
 }
 
 // White sheets have closed dark silhouettes. Only flood the white connected to the outside.
-function extract(name, count) {
+function extract(name, count, transparent = false) {
   const src = read(name),
     { width: w, height: h, data: d } = src;
   const seen = new Uint8Array(w * h);
+  if (transparent) {
+    for (let i = 0; i < seen.length; i++) {
+      if (d[i * 4 + 3] < 96) seen[i] = 1;
+    }
+  }
   const q = new Int32Array(w * h);
   function visit(p, mask) {
     let start = 0,
@@ -47,11 +52,11 @@ function extract(name, count) {
     }
     return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, size: end };
   }
-  for (let i = 0; i < w; i++) {
+  for (let i = 0; !transparent && i < w; i++) {
     visit(i, true);
     visit(i + w * (h - 1), true);
   }
-  for (let i = 0; i < h; i++) {
+  for (let i = 0; !transparent && i < h; i++) {
     visit(i * w, true);
     visit(i * w + w - 1, true);
   }
@@ -69,8 +74,9 @@ function extract(name, count) {
   parts.sort((a, b) => a.y + a.h / 2 - b.y - b.h / 2);
   if (parts.length !== count) throw Error(name + ' ' + JSON.stringify(parts));
   const cells = [];
-  for (let i = 0; i < count; i += Math.ceil(count / 2))
-    cells.push(...parts.slice(i, i + Math.ceil(count / 2)).sort((a, b) => a.x - b.x));
+  const cols = count === 16 ? 4 : Math.ceil(count / 2);
+  for (let i = 0; i < count; i += cols)
+    cells.push(...parts.slice(i, i + cols).sort((a, b) => a.x - b.x));
   console.log(name, cells.map((c) => c.w + 'x' + c.h).join(' '));
   return cells.map((box) => ({ src, ...box }));
 }
@@ -87,6 +93,43 @@ function place(dest, cell, size, index, cols, scale, foot) {
         4 * ((y + Math.floor(((j + 0.5) * h) / dh)) * src.width + x + Math.floor(((i + 0.5) * w) / dw));
       dest.data.writeUInt32LE(src.data.readUInt32LE(p), 4 * ((t + j) * dest.width + l + i));
     }
+}
+
+// Register each stage by the masonry feet, including detached pillars.
+// Each tuple gives centre X, baseline Y and the distance across the footings in source pixels.
+const bases = {
+  'gudang-beras-hp': [[295, 611, 358], [905, 611, 358], [296, 1279, 365], [891, 1280, 393]],
+  'gerbang-pasar-hp': [[314, 591, 462], [941, 591, 462], [314, 1218, 462], [941, 1218, 462]],
+};
+for (const [name, anchors] of Object.entries(bases)) {
+  if (process.argv.length > 2 && !process.argv.includes(name)) continue;
+  const src = read(name);
+  const out = new PNG({ width: 1024, height: 1024 });
+  const scale = 504 / anchors[0][1];
+  anchors.forEach(([cx, bottom, span], i) => {
+    const y = i < 2 ? 0 : Math.floor(src.height / 2);
+    const cell = { src, x: cx - 260, y, w: 520, h: bottom - y };
+    place(out, cell, 512, i, 2, scale * anchors[0][2] / span, true);
+  });
+  write(name, out);
+}
+
+// These summon sheets have native alpha. Preserve highlights inside each silhouette.
+for (const name of ['karto', 'oyen-duel', 'bandit']) {
+  if (process.argv.length > 2 && !process.argv.includes(name)) continue;
+  const cells = extract(name, 16, true);
+  if (name === 'bandit') cells.push(...extract('bandit-bawa', 8, true));
+  if (name === 'karto') cells.push(...extract('karto-jurus', 16, true));
+  const out = new PNG({ width: 1024, height: cells.length * 64 });
+  const heights = [
+    216, 216, 216, 216, 212, 212, 206, 100, 182, 204, 206, 202, 216, 212, 167, 189,
+    216, 216, 216, 216, 214, 214, 200, 214, 215, 220, 240, 195, 196, 185, 220, 215,
+  ];
+  cells.forEach((cell, i) => {
+    const scale = name === 'oyen-duel' ? 0.79 : heights[i] / cell.h;
+    place(out, cell, 256, i, 4, Math.min(250 / Math.max(cell.w, cell.h), scale), true);
+  });
+  write(name, out);
 }
 
 for (const name of [
@@ -158,4 +201,12 @@ for (const [key, names] of Object.entries(effects)) {
     }
     write(name, out);
   });
+}
+for (const name of ['cutin-karto', 'cutin-oyen']) {
+  if (process.argv.length > 2 && !process.argv.includes(name)) continue;
+  const out = new PNG({ width: 512, height: 512 });
+  extract(name, 4, true).forEach((cell, i) =>
+    place(out, cell, 256, i, 2, 250 / Math.max(cell.w, cell.h), true),
+  );
+  write(name, out);
 }

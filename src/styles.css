@@ -224,6 +224,69 @@ button.secondary {
   background: #2563eb;
 }
 
+.arena-panel {
+  overflow-y: auto;
+}
+
+.arena-panel .status-row {
+  flex-wrap: wrap;
+}
+
+.arena-panel .input-row > * {
+  min-width: 0;
+}
+
+.arena-panel .input-row button {
+  padding-inline: 9px;
+}
+
+.arena-panel #lf-skip-lobby,
+.arena-panel #lf-send-gift {
+  flex: 1;
+  background: #2563eb;
+}
+
+.arena-panel select {
+  padding: 8px;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  background: #0b0f19;
+  color: #f8fafc;
+  font: inherit;
+  font-size: 13px;
+}
+
+.lf-summons {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  gap: 6px;
+}
+
+.lf-summons button {
+  background: #15342f;
+  border: 1px solid #246358;
+  color: #91ebcf;
+  padding: 10px 2px;
+}
+
+.lf-summons #lf-summon-bandit {
+  background: #3b202a;
+  border-color: #763945;
+  color: #ffac9f;
+}
+
+.lf-summons small {
+  display: block;
+  margin-top: 4px;
+  color: #e2e8f0;
+  font-weight: 500;
+}
+
+.arena-panel .log-box {
+  min-height: 95px;
+  overflow-wrap: anywhere;
+}
+
 .checkbox-row {
   display: flex;
   align-items: center;

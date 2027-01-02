@@ -87,6 +87,8 @@ async function connectTikTok(rawUsername: string): Promise<void> {
   connection.on(WebcastEvent.GIFT, (data: unknown) => {
     const raw = data as Record<string, unknown>;
     const details = (raw.giftDetails as Record<string, unknown> | undefined) ?? {};
+    const common = (raw.common as Record<string, unknown> | undefined) ?? {};
+    const rawEventId = raw.msgId ?? common.msgId ?? raw.groupId;
     const diamondCount = Number(details.diamondCount ?? raw.diamondCount ?? 0);
     const repeatCount = Number(raw.repeatCount ?? 1);
     const giftType = Number(details.giftType ?? raw.giftType ?? 0);
@@ -94,6 +96,9 @@ async function connectTikTok(rawUsername: string): Promise<void> {
 
     const payload: GiftEventPayload = {
       user: extractUser(raw),
+      eventId: rawEventId !== undefined && rawEventId !== null && String(rawEventId) !== ''
+        ? String(rawEventId)
+        : undefined,
       giftId: Number(raw.giftId ?? details.id ?? 0),
       giftName: String(details.giftName ?? raw.giftName ?? 'Gift'),
       giftType,
@@ -103,6 +108,9 @@ async function connectTikTok(rawUsername: string): Promise<void> {
       totalDiamonds: diamondCount * repeatCount,
       timestamp: Date.now(),
     };
+    console.log(
+      `[TikTok GIFT] id=${payload.giftId} name="${payload.giftName}" type=${payload.giftType} coins=${payload.diamondCount}x${payload.repeatCount}=${payload.totalDiamonds} final=${payload.repeatEnd}`,
+    );
     io.emit('tiktok:gift', payload);
   });
 

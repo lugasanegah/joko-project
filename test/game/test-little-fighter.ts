@@ -3,7 +3,66 @@ import { effects, fighters, fighterFrame, Pose, props } from '../../src/little-f
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LittleFighterBattle } from '../../src/little-fighter/combat';
-import { ARENA } from '../../src/little-fighter/types';
+import { ARENA, ARENA_TITLE, baseDamageStage } from '../../src/little-fighter/types';
+
+test('base damage stages use remaining HP, including exact boundaries in later rounds', () => {
+  for (const maxHp of [8400, 9800]) {
+    const stage = (hp: number) => baseDamageStage({ hp, maxHp });
+    assert.equal(stage(maxHp), 0);
+    for (const [fraction, frame] of [[0.75, 1], [0.5, 2], [0.25, 3]]) {
+      assert.equal(stage(maxHp * fraction + 1), frame - 1);
+      assert.equal(stage(maxHp * fraction), frame);
+    }
+    assert.equal(stage(0), 3);
+  }
+});
+
+test('both bases collapse on damage transitions only and recover with gifts and round reset', () => {
+  for (const team of ['joko', 'sura'] as const) {
+    const b = new LittleFighterBattle();
+    const base = team === 'joko' ? b.riceBase : b.gateBase;
+    const attacker = b.joinViewer('Test', '', { team: team === 'joko' ? 'sura' : 'joko' });
+    b.fighters = [attacker];
+    attacker.x = base.x;
+    attacker.z = base.z;
+    base.hp = base.maxHp / 4 + 1;
+    b['resolveStrike'](attacker, false);
+    assert.equal(baseDamageStage(base), 3);
+    b['resolveStrike'](attacker, false);
+    assert.ok(base.collapseTimer > 0);
+    assert.equal(b.soundEvents.filter(s => s === 'baseCollapse').length, 1);
+    assert.ok(b.soundEvents.includes('baseHit'));
+    b.onGift('Test2', 'Donut', 30, team);
+    assert.equal(baseDamageStage(base), 2);
+    assert.equal(base.collapseTimer, 0);
+    base.hp = 0;
+    b.step(0.05);
+    b.startNextRoundNow();
+    assert.equal(b.wave, 2);
+    assert.equal(baseDamageStage(b.riceBase), 0);
+    assert.equal(baseDamageStage(b.gateBase), 0);
+  }
+});
+
+test('collapse settles without repeated hits and likes can restore the granary silently', () => {
+  const b = new LittleFighterBattle();
+  b.autoCrowd = false;
+  const attacker = b.joinViewer('Test', 'preman');
+  b.fighters = [attacker];
+  attacker.x = b.riceBase.x;
+  attacker.z = b.riceBase.z;
+  b.riceBase.hp = b.riceBase.maxHp * 0.75 + 1;
+  b['resolveStrike'](attacker, false);
+  assert.equal(baseDamageStage(b.riceBase), 1);
+  assert.ok(b.riceBase.collapseTimer > 0);
+  assert.equal(b.gateBase.collapseTimer, 0);
+  b.fighters = [];
+  for (let i = 0; i < 20; i++) b.step(0.05);
+  assert.equal(b.riceBase.collapseTimer, 0);
+  b.onLike('Test3', 35);
+  assert.equal(baseDamageStage(b.riceBase), 0);
+  assert.equal(b.soundEvents.filter(s => s === 'baseCollapse').length, 1);
+});
 
 test('Little Fighter starts with 3240px scrolling world, Gudang Beras & Gerbang Pasar bases, and immortal heroes', () => {
   const battle = new LittleFighterBattle();
@@ -112,39 +171,59 @@ test('Anti-clumping AI locks targets cleanly without jittering and spreads acros
   assert.ok(locked.length >= 2, 'fighters hold stable target locks');
 });
 
-test('4-Tier Gift Rewards: Elite, Squad+Repair, Instant Hero Revive+Special, Sultan 20s invulnerability, and 2-Faction Gift War', () => {
-  const battle = new LittleFighterBattle();
-  battle.autoCrowd = false;
+test('Gotong Royong Gift Meter (60-pt cycle): symmetric 10/20/30/60 milestones, 1580 HP / 90 ATK / 4 units / 168 repair in R1, and recognition-only 99/500/1000', () => {
+  for (const team of ['joko', 'sura'] as const) {
+    const battle = new LittleFighterBattle();
+    battle.autoCrowd = false;
+    const base = team === 'joko' ? battle.riceBase : battle.gateBase;
+    base.hp = base.maxHp - 500;
 
-  // Tier 1 (1 coin): Elite
-  battle.onGift('rose_fan', 'Rose', 1, 'joko');
-  assert.ok(battle.fighters.some(f => f.ownerId === '@rose_fan' && f.isElite));
+    battle.handleChatComment('pendukung_1', team === 'joko' ? 'joko' : 'preman');
+    const afterChatIds = new Set(battle.fighters.map(f => f.id));
+    battle.onGift({
+      username: 'pendukung_1',
+      giftName: 'Doughnut',
+      diamondCount: 30,
+      repeatCount: 2,
+      totalDiamonds: 60,
+      giftType: 1,
+      repeatEnd: true,
+      eventId: `cycle_${team}_60`,
+    });
 
-  // Tier 2 (30 coins): Squad + Base Repair
-  assert.equal(battle.riceBase.maxHp, 8400, 'Base maxHp reduced by 30% to 8400 in R1');
-  battle.riceBase.hp = 5000;
-  battle.onGift('donut_bro', 'Donut', 30, 'joko');
-  assert.equal(battle.riceBase.hp, 5900, 'Tier 2 gift repairs Gudang Beras by +900 HP');
+    // Exact R1 target per 60 pts: 4 new units, 1580 HP, 90 ATK, 168 HP base repair
+    assert.equal(base.hp, base.maxHp - 500 + 168, `${team}: milestone 10 repairs exactly 2% maxHp (168 HP)`);
+    const spawned = battle.fighters.filter(f => !afterChatIds.has(f.id));
+    assert.equal(spawned.length, 4, `${team}: 60 pts spawns 4 units (2 squad + 2 unique summons)`);
+    const totalHp = spawned.reduce((s, f) => s + f.maxHp, 0);
+    const totalAtk = spawned.reduce((s, f) => s + f.atk, 0);
+    assert.equal(totalHp, 1580, `${team}: total new unit HP is 1580`);
+    assert.equal(totalAtk, 90, `${team}: total new unit ATK is 90`);
+    assert.ok(spawned.every(f => f.team === team));
+    assert.equal(battle.giftMeters[team].points, 0, 'meter resets to 0 after 60');
+    assert.equal(battle.giftMeters[team].cooldownTimer, 30, 'starts 30s team cooldown after 60');
+  }
 
-  // Tier 3 (100 coins): Instant Hero Revive if downed + Special!
-  const joko = battle.getHero('joko')!;
+  // Recognition-only high tiers (99 / 500 / 1000): no extra combat power, no hero revive, no sultanTimer invulnerability
+  const b = new LittleFighterBattle();
+  b.autoCrowd = false;
+  const joko = b.getHero('joko')!;
   joko.state = 'downed';
   joko.hp = 0;
   joko.downedTimer = 25;
-  battle.onGift('corgi_hero', 'Corgi', 100, 'joko');
-  assert.equal(joko.state, 'special', 'Tier 3 revives downed Joko instantly and triggers special');
-  assert.equal(joko.hp, joko.maxHp);
-
-  // Tier 4 (1000 coins): Sultan Mode (20s invulnerability) + Top Donor crown!
-  battle.onGift('sultan_solo', 'Galaxy', 1000, 'joko');
-  const sultan = battle.fighters.find(f => f.ownerId === '@sultan_solo')!;
-  assert.ok(sultan.sultanTimer >= 19.9, 'Tier 4 grants 20s Sultan invulnerability');
-  assert.equal(battle.getTopDonorId(), '@sultan_solo');
-
-  // 2-Faction Gift War: Ice Cream supports Bang Sura
-  battle.onGift('preman_boss', 'Ice Cream', 30);
-  const suraElite = battle.fighters.find(f => f.ownerId === '@preman_boss');
-  assert.equal(suraElite?.team, 'sura', 'villain gift spawns elite for Kubu Bang Sura');
+  b.handleChatComment('sup_99', 'joko');
+  b.handleChatComment('spot_500', 'joko');
+  b.handleChatComment('sultan_1000', 'joko');
+  b.onGift('sup_99', 'Hat and Mustache', 99);
+  b.onGift('spot_500', 'Money Gun', 500);
+  b.onGift('sultan_1000', 'Galaxy', 1000);
+  assert.equal(joko.state, 'downed', 'High-tier gifts do NOT auto-revive downed hero');
+  const sultanFighter = b.fighters.find(f => f.ownerId === '@sultan_1000')!;
+  assert.equal(sultanFighter.sultanTimer, 0, '1000-coin Sultan is recognition-only with zero combat invulnerability');
+  assert.equal(b.getAccountRecognition('@sup_99'), 'supporter');
+  assert.equal(b.getAccountRecognition('@spot_500'), 'spotlight');
+  assert.equal(b.getAccountRecognition('@sultan_1000'), 'sultan');
+  assert.equal(b.getTopDonorId(), '@sultan_1000');
 });
 
 test('LF2 Item System: fighters pick up held weapons with durability and hurl throwable rocks as projectiles', () => {
@@ -437,6 +516,220 @@ test('Hero Signature Skills V2: Joko (Aji Raga 20%, Hantaman Baja 1.5s KD, Tirta
   assert.equal(battle.getTimeScale(), 1.0, 'Time scale returns to 1.0x after mini cutscene ends');
 });
 
+test('Bandit belongs to Sura at 30 meter pts, has 3 signature skills (Tebasan Kilat, Gertak Pasar, Serbu), heals 25% if alive, and respawns after KO', () => {
+  const b = new LittleFighterBattle('lobby');
+  const bandits = () => b.livingByTeam('sura').filter(f => f.role === 'bandit');
+  b.handleChatComment('Mira', 'sura');
+  b.onGift('Mira', 'Doughnut', 30);
+  assert.equal(b.fighters.length, 0, 'lobby queues contribution without spawning early');
+  b.startNextRoundNow();
+  assert.equal(bandits().length, 1);
+  const first = bandits()[0];
+  assert.equal(first.maxHp, 520);
+  assert.equal(first.atk, 26);
+  assert.ok(!first.immortal && !first.isBoss && !first.isViewer);
+
+  const sura = b.getHero('sura')!;
+  const joko = b.getHero('joko')!;
+  first.x = 1500; first.z = 1000;
+  sura.x = 1540; sura.z = 1000;
+  joko.x = 1580; joko.z = 1000;
+  joko.hp = 500;
+  b.fighters = [first, sura, joko];
+
+  // Skill 1: Tebasan Kilat (180% ATK + 1.0s knockdown, CD 20s)
+  assert.equal(b.activeCutin?.portraitRole, 'bandit');
+  assert.equal(b.activeCutin?.portraitFrame, 0);
+  assert.equal(b.castBanditTebasanKilat(true), true);
+  assert.equal(b.activeCutin?.portraitRole, 'bandit');
+  assert.equal(b.activeCutin?.portraitFrame, 1);
+  assert.equal(fighterFrame(first), 24);
+  assert.ok(b.sparks.some(s => s.effect === 'slash'));
+  assert.ok(b.soundEvents.includes('skillSlash'));
+  assert.equal(first.skillCooldowns.tebasanKilat, 20);
+  assert.equal(joko.hp, 500 - Math.round(first.atk * 1.8));
+  assert.equal(joko.state, 'knockdown');
+
+  // Skill 2: Gertak Pasar (2.5s AoE Stun, CD 30s)
+  joko.state = 'idle';
+  first.state = 'idle';
+  assert.equal(b.castBanditGertakPasar(true), true);
+  assert.equal(b.activeCutin?.portraitFrame, 2);
+  assert.equal(fighterFrame(first), 26);
+  assert.ok(b.sparks.some(s => s.effect === 'roar'));
+  assert.ok(b.soundEvents.includes('skillRoar'));
+  assert.equal(first.skillCooldowns.gertakPasar, 30);
+  assert.equal(joko.state, 'stunned');
+  assert.equal(joko.stateTimer, 2.5);
+
+  // Skill 3: Serbu (+55% speed for Sura allies only, NO bonus hit damage, CD 35s)
+  first.state = 'idle';
+  assert.equal(b.castBanditSerbu(true), true);
+  assert.equal(b.activeCutin?.portraitFrame, 3);
+  assert.equal(fighterFrame(first), 28);
+  assert.equal(first.skillCooldowns.serbu, 35);
+  assert.equal(sura.oyenFrenzyTimer, 10);
+  assert.equal(joko.oyenFrenzyTimer, 0, 'Serbu never buffs Joko team');
+  assert.equal(b.getEffectiveAtk(sura), sura.atk, 'Serbu adds zero hit damage');
+
+  // Re-triggering 30 while Bandit is alive queues the next summon (no duplicate, no instant heal)
+  first.hp = 100;
+  assert.equal(first.sponsorName, '@Mira');
+  b.giftMeters.sura.points = 0;
+  b.giftMeters.sura.cooldownTimer = 0;
+  b.giftMeters.sura.pendingPoints = 0;
+  b.onGift('SecondSponsor', 'Doughnut', 30, 'sura');
+  assert.equal(bandits().length, 1);
+  assert.equal(first.hp, 100, 'active Bandit is not healed when another sponsor queues a summon');
+  assert.equal(b.summonQueues.bandit.length, 1);
+  assert.equal(b.summonQueues.bandit[0].sponsorName, '@SecondSponsor');
+
+  // After KO, queued sponsor's Bandit spawns automatically on next tick!
+  b.applyDamage(first, first.maxHp + 1);
+  assert.equal(bandits().length, 0);
+  b.step(0.05);
+  assert.equal(bandits().length, 1);
+  assert.notEqual(bandits()[0].id, first.id);
+  assert.equal(bandits()[0].sponsorName, '@SecondSponsor');
+  assert.equal(b.summonQueues.bandit.length, 0);
+  b.reset();
+  b.startNextRoundNow();
+  assert.equal(bandits().length, 0);
+});
+
+test('The market duel keeps the master story Act I across successive arena rounds', () => {
+  const master = readFileSync('docs/REELS_MASTER_STORY_BIBLE.md', 'utf8');
+  assert.ok(master.includes('# ' + ARENA_TITLE.series));
+  assert.ok(master.includes('## ' + ARENA_TITLE.act + ' — ' + ARENA_TITLE.title));
+  assert.equal(ARENA_TITLE.translation, 'Anak yang Dilupakan');
+  const b = new LittleFighterBattle('lobby');
+  b.startNextRoundNow();
+  assert.equal(b.bannerText, 'RONDE 1  •  JOKO ⚔ SURA');
+  b.gateBase.hp = 0;
+  b.step(0.05);
+  b.startNextRoundNow();
+  assert.equal(b.bannerText, 'RONDE 2  •  JOKO ⚔ SURA');
+});
+
+test('Sura uses the short arena name and NPCs speak in turn without repeating gifts or raw chat', () => {
+  const b = new LittleFighterBattle();
+  b.autoCrowd = false;
+  assert.equal(b.getHero('sura')?.name, 'SURA');
+  b.handleChatComment('Roni', 'joko RAHASIA');
+  b.onGift('Roni', 'Rose', 1);
+  const npc = b.fighters.find(f => f.ownerId === '@roni')!;
+  b.fighters = [npc];
+  b.items = [];
+  b.bannerTimer = 0;
+  npc.x = 1620;
+  b.setManualCameraCenter(1620, 20);
+  for (let i = 0; i < 80 && !b.speech; i++) b.step(0.05);
+  assert.equal(b.speech?.speaker, npc);
+  const first = b.speech!.text;
+  assert.doesNotMatch(first, /Rose|RAHASIA|@roni/i);
+  assert.ok(first.length <= 26);
+  b.triggerSkillCutin('sura', 'Raga Abadi', 'ragaAbadi', '#ff9494');
+  assert.equal(b.activeCutin?.heroName, 'SURA');
+  assert.equal(b.speech, undefined);
+  b.activeCutin = undefined;
+  b.fighters = [];
+  b.setManualCameraCenter(1620, 10);
+  for (let i = 0; i < 40; i++) b.step(0.05);
+  assert.equal(b.speech, undefined);
+  b.reset();
+  assert.equal(b.speech, undefined);
+});
+
+test('Opening accepts chat and lobby gifts for five minutes, then starts round one once with symmetric gift processing', () => {
+  const b = new LittleFighterBattle('lobby');
+  assert.equal(b.intermissionTimer, 300);
+  b.handleChatComment('Ani', 'joko');
+  b.handleChatComment('@ani', 'preman');
+  b.handleChatComment('Bayu', 'joko');
+  b.onGift('Bayu', 'Hand Hearts', 50);
+  b.onGift('Ani', 'Hand Hearts', 50);
+  b.onLike('Cici', 15);
+  b.step(299.75);
+  assert.equal(b.wave, 0);
+  assert.equal(b.elapsed, 0);
+  assert.equal(b.fighters.length, 0);
+  assert.equal(b.nextRoundQueue.length, 2);
+  b.step(0.25);
+  b.startNextRoundNow();
+  assert.equal(b.wave, 1);
+  assert.equal(b.fighters.find(f => f.ownerId === '@ani')?.team, 'sura');
+  assert.equal(b.fighters.find(f => f.ownerId === '@bayu')?.team, 'joko');
+  assert.ok(b.getSiMpus(), 'Joko 50-pt lobby gift summons Oyen when round starts');
+  assert.ok(b.getBandit(), 'Sura 50-pt lobby gift summons Bandit when round starts');
+  b.reset();
+  assert.equal(b.intermissionTimer, 300);
+  assert.equal(b.wave, 0);
+  b.startNextRoundNow();
+  assert.equal(b.wave, 1);
+  assert.equal(b.items.length, 3);
+});
+
+test('Full teams let queued viewers enter in order as slots become available', () => {
+  const b = new LittleFighterBattle('lobby');
+  for (let i = 0; i < 12; i++) b.handleChatComment('user' + i, 'joko');
+  b.handleChatComment('other', 'preman');
+  b.startNextRoundNow();
+  assert.equal(b.nextRoundQueue.length, 3);
+  assert.ok(b.fighters.some(f => f.ownerId === '@other'));
+  b.handleChatComment('user11', 'joko');
+  b.handleChatComment('user12', 'joko');
+  assert.equal(b.nextRoundQueue.length, 4);
+  assert.ok(b.livingByTeam('joko').some(f => f.ownerId === '@user0'));
+  b.fighters.find(f => f.ownerId === '@user0')!.state = 'ko';
+  b.step(0.02);
+  assert.ok(b.fighters.some(f => f.ownerId === '@user9'));
+  assert.equal(b.nextRoundQueue[0].ownerId, '@user10');
+});
+
+test('Top five counts only real enemy HP lost per viewer across KO, freezes on victory and resets next round', () => {
+  const b = new LittleFighterBattle();
+  const joko = b.getHero('joko')!;
+  const sura = b.getHero('sura')!;
+  const attacker = b.joinViewer('Rina');
+  sura.ragaAbadiTimer = 1;
+  b.applyDamage(sura, 999, { attacker });
+  sura.ragaAbadiTimer = 0;
+  b.applyDamage(sura, 30, { attacker });
+  b.applyDamage(sura, 100, { attacker: joko });
+  b.applyDamage(sura, 100, { attacker: b.joinViewer('Bot', '', { demo: true }) });
+  b.applyDamage(joko, 100, { attacker });
+  attacker.state = 'ko';
+  const again = b.joinViewer('@rina');
+  const npc = b.fighters.find(f => f.role === 'preman')!;
+  npc.hp = 11;
+  b.applyDamage(npc, 1000, { attacker: again });
+  for (const dmg of [15, 37, 9, 28, 20]) {
+    b.applyDamage(joko, dmg, { attacker: b.joinViewer('p' + dmg, 'preman') });
+  }
+  b.gateBase.hp = 0;
+  for (let i = 0; i < 5 && !b.intermissionTimer; i++) b.step(0.05);
+  assert.deepEqual(b.lastRoundDamage.map(d => d.damage), [41, 37, 28, 20, 15]);
+  assert.equal(b.lastRoundDamage[0].name, '@Rina');
+  b.handleChatComment('Rina', 'preman');
+  b.step(120);
+  assert.equal(b.lastRoundDamage.length, 0);
+  assert.equal(b.fighters.find(f => f.ownerId === '@rina')?.team, 'sura');
+  b.riceBase.hp = 0;
+  b.step(0.01);
+  assert.deepEqual(b.lastRoundDamage, []);
+});
+
+test('Viewer base hits credit only remaining base HP', () => {
+  const b = new LittleFighterBattle();
+  const attacker = b.joinViewer('Adi');
+  attacker.x = b.gateBase.x;
+  b.fighters = [attacker];
+  b.gateBase.hp = 4;
+  b['resolveStrike'](attacker, false);
+  b.step(0.05);
+  assert.equal(b.lastRoundDamage[0].damage, 4);
+});
+
 test('Post-Round 2-Minute Intermission Lobby queues "joko" and "preman" viewers and spawns them in the next round', () => {
   const battle = new LittleFighterBattle();
   battle.autoCrowd = false;
@@ -470,16 +763,24 @@ test('Post-Round 2-Minute Intermission Lobby queues "joko" and "preman" viewers 
 });
 
 test('all arena atlases ship with separate four-frame effects and complete body rows', () => {
-  function checkGrid(file: string, cols: number, rows: number) {
+  function checkGrid(file: string, cols: number, rows: number, cell = 256) {
     const data = readFileSync('public/assets/hd-pixel/' + file);
     assert.equal(data.toString('ascii', 1, 4), 'PNG', file);
-    assert.equal(data.readUInt32BE(16), cols * 256, file);
-    assert.equal(data.readUInt32BE(20), rows * 256, file);
+    assert.equal(data.readUInt32BE(16), cols * cell, file);
+    assert.equal(data.readUInt32BE(20), rows * cell, file);
     assert.equal(data[25], 6, 'RGBA ' + file);
   }
-  for (const [role, file] of Object.entries(fighters)) checkGrid(file, 4, role === 'mpus' ? 2 : 6);
+  for (const [role, file] of Object.entries(fighters))
+    checkGrid(file, 4, role === 'mpus' ? 4 : role === 'karto' || role === 'bandit' || role === 'penjudi' ? 8 : 6);
+  assert.match(readFileSync('public/assets/hd-pixel/' + props.status, 'utf8'), /viewBox="0 0 48 16"/);
   checkGrid(props.items, 3, 2);
-  assert.equal(new Set(Object.values(effects)).size, 10);
+  checkGrid(props.rice, 2, 2, 512);
+  checkGrid(props.gate, 2, 2, 512);
+  checkGrid(props.karto, 2, 2);
+  checkGrid(props.mpus, 2, 2);
+  checkGrid(props.bandit, 2, 2);
+  checkGrid(props.penjudi, 2, 2);
+  assert.equal(new Set(Object.values(effects)).size, 8);
   for (const file of Object.values(effects)) checkGrid(file, 4, 1);
 });
 
@@ -523,7 +824,7 @@ test('a knockdown interrupts the wind-up without launching a hidden projectile',
 
 test('named supports stay unique across waves, reinforcements, gifts, viewers and timed revival', () => {
   const b = new LittleFighterBattle();
-  const supports = ['darmi', 'laras', 'mpus'];
+  const supports = ['darmi', 'laras'];
   for (const role of supports) {
     const f = b.fighters.find(a => a.role === role)!;
     assert.ok(f?.immortal && !f.isBoss && !f.isViewer);
@@ -532,11 +833,11 @@ test('named supports stay unique across waves, reinforcements, gifts, viewers an
     assert.equal(f.downedTimer, 30);
     assert.equal(f.hp, 0);
   }
-  b.onGift('squad', 'Donut', 30, 'joko');
-  b.onGift('cat', 'Corgi', 50, 'joko');
+  b.onGift('squad', 'Perfume', 20, 'joko');
+
   b.castJokoMurkaRakyat();
   assert.equal(b.castMpusCakarKilat(true), false);
-  assert.equal(b.getSiMpus()!.state, 'downed');
+  assert.equal(b.getSiMpus(), undefined);
   b.activeCutin = undefined;
   for (let i = 0; i < 25; i++) b.joinViewer('new' + i, 'joko', { spotlight: false });
   const unique = () => {
@@ -753,6 +1054,7 @@ test('Big-Gift Guardian Mbah Karto: one-shot summon (no self-revive) with 3 sign
   assert.ok(karto, 'Big Gift summons Mbah Karto');
   assert.equal(karto.immortal, false, 'Mbah Karto cannot self-revive');
   assert.equal(karto.name, 'MBAH KARTO');
+  assert.equal(b.activeCutin?.portraitFrame, 0);
 
   const joko = b.getHero('joko')!;
   const enemy = b.joinViewer('preman_terikat', 'preman', { team: 'sura', spotlight: false });
@@ -771,6 +1073,8 @@ test('Big-Gift Guardian Mbah Karto: one-shot summon (no self-revive) with 3 sign
 
   // Skill 1: Doa Sesepuh -> +25% HP & cleanses stun (CD 35s)
   assert.equal(b.castKartoDoaSesepuh(true), true);
+  assert.equal(b.activeCutin?.portraitFrame, 1);
+  assert.equal(fighterFrame(karto), 24);
   assert.equal(karto.skillCooldowns.doaSesepuh, 35);
   assert.equal(joko.state, 'idle', 'Doa Sesepuh cleanses stun from allies');
   assert.equal(joko.hp, 400 + Math.round(joko.maxHp * 0.25), 'Doa Sesepuh heals +25% maxHp');
@@ -778,6 +1082,8 @@ test('Big-Gift Guardian Mbah Karto: one-shot summon (no self-revive) with 3 sign
   // Skill 2: Hentakan Tongkat -> 160% ATK AoE + 1.5s Knockdown (CD 25s)
   karto.state = 'idle';
   assert.equal(b.castKartoHentakanTongkat(true), true);
+  assert.equal(b.activeCutin?.portraitFrame, 2);
+  assert.equal(fighterFrame(karto), 26);
   assert.equal(karto.skillCooldowns.hentakanTongkat, 25);
   assert.equal(enemy.hp, 500 - Math.round(karto.atk * 1.6), 'Hentakan Tongkat deals 160% effective ATK');
   assert.equal(enemy.state, 'knockdown');
@@ -789,6 +1095,8 @@ test('Big-Gift Guardian Mbah Karto: one-shot summon (no self-revive) with 3 sign
   enemy.vy = 0;
   karto.state = 'idle';
   assert.equal(b.castKartoTanahLeluhur(true), true);
+  assert.equal(b.activeCutin?.portraitFrame, 3);
+  assert.equal(fighterFrame(karto), 28);
   assert.equal(karto.skillCooldowns.tanahLeluhur, 45);
   assert.equal(b.activeCutin?.skillName, 'TANAH LELUHUR');
   assert.equal(b.activeCutin?.portraitRole, 'karto');
@@ -807,8 +1115,93 @@ test('Big-Gift Guardian Mbah Karto: one-shot summon (no self-revive) with 3 sign
   assert.equal(karto.state, 'ko', 'Mbah Karto is KO on death and must be re-summoned via Big Gift');
 });
 
+test('only eligible Joko gifts summon Karto and Oyen, once each until KO', () => {
+  const b = new LittleFighterBattle();
+  b.onGift('other', 'Doughnut', 60, 'sura');
+  b.onGift('low', 'Perfume', 29, 'joko');
+  assert.equal(b.castKartoDoaSesepuh(true), false);
+  assert.equal(b.castMpusMeongPemikat(true), false);
+  assert.equal(b.getMbahKarto(), undefined);
+  assert.equal(b.getSiMpus(), undefined);
+  b.onGift('cat', 'Perfume', 1, 'joko');
+  const cat = b.getSiMpus()!;
+  assert.ok(cat);
+  assert.equal(b.getMbahKarto(), undefined);
+  b.onGift('elder', 'Doughnut', 30, 'joko');
+  b.onGift('again', 'Doughnut', 60, 'joko');
+  assert.equal(b.getSiMpus(), cat);
+  assert.equal(b.fighters.filter(f => f.role === 'karto').length, 1);
+  assert.equal(b.fighters.filter(f => f.role === 'mpus').length, 1);
+  b.spawnWave(2);
+  assert.equal(b.getMbahKarto(), undefined);
+  assert.equal(b.getSiMpus(), undefined);
+});
+
+test('Doa Sesepuh marks its area and Semangat Oyen only accelerates nearby living allies', () => {
+  const b = new LittleFighterBattle();
+  b.autoCrowd = false;
+  b.onGift('test', 'Corgi', 100, 'joko');
+  const cat = b.getSiMpus()!;
+  const elder = b.getMbahKarto()!;
+  const j = b.getHero('joko')!;
+  const s = b.getHero('sura')!;
+  const far = b.fighters.find(f => f.role === 'laras')!;
+  const down = b.fighters.find(f => f.role === 'darmi')!;
+  b.fighters = [cat, elder, j, s, far, down];
+  for (const ally of b.fighters) {
+    ally.x = 1400;
+    ally.z = 1050;
+  }
+  far.x += 281;
+  b.applyDamage(down, down.maxHp);
+  b.hitStop = 0; // Skip the pause caused by Darmi falling before measuring the cooldown.
+  j.hp -= 80;
+  b.castKartoDoaSesepuh(true);
+  assert.ok(b.sparks.some(p => p.effect === 'blessing' && p.x === elder.x && p.y === elder.z));
+  assert.equal(j.hp, j.maxHp);
+  assert.ok(j.healTimer > 0);
+  assert.equal(elder.healTimer, 0, 'full HP only sees the area effect');
+  b.castMpusSemangatOyen(true);
+  for (const f of [cat, elder, j]) assert.equal(f.oyenFrenzyTimer, 10);
+  for (const f of [far, down, s]) assert.equal(f.oyenFrenzyTimer, 0);
+  assert.equal(b.getEffectiveAtk(j), j.atk);
+  b.activeCutin = undefined;
+  j.attackCooldown = 1;
+  b.step(0.05);
+  assert.ok(Math.abs(j.attackCooldown - (1 - 0.05 * 1.55)) < 1e-6);
+  j.oyenFrenzyTimer = 0.02;
+  b.step(0.05);
+  assert.equal(j.oyenFrenzyTimer, 0);
+  b.applyDamage(elder, elder.maxHp);
+  assert.equal(elder.oyenFrenzyTimer, 0);
+});
+
+test('injured Oyen ignores drinks and weapons underfoot and attacks instead', () => {
+  const b = new LittleFighterBattle();
+  b.onGift('cat', 'Corgi', 50, 'joko');
+  const cat = b.getSiMpus()!;
+  const enemy = b.getHero('sura')!;
+  b.fighters = [cat, enemy];
+  b.activeCutin = undefined;
+  cat.hp = 10;
+  cat.attackCooldown = 0;
+  cat.skillCooldowns = { cakarKilat: 10, semangatOyen: 10, meongPemikat: 10 };
+  enemy.x = cat.x + 72;
+  enemy.z = cat.z;
+  enemy.state = 'stunned';
+  enemy.stateTimer = 5;
+  b.items = [];
+  for (const k of ['susu','jamu','batu','peti','pentungan','cangkul'] as const)
+    b.spawnGroundItem(k, cat.x, cat.z).y = 0;
+  for (let i = 0; i < 6; i++) b.step(0.05);
+  assert.equal(b.items.length, 6);
+  assert.equal(cat.heldItem, undefined);
+  assert.equal(cat.drinkKind, undefined);
+  assert.ok(enemy.hp < enemy.maxHp);
+});
+
 test('Gift-Only Summon Si Mpus: absent from Pasar Solo start, pure cat-language dialogue, 3 skills, no self-revive', () => {
-  const b = new LittleFighterBattle('gift');
+  const b = new LittleFighterBattle();
   b.autoCrowd = false;
   assert.equal(b.getSiMpus(), undefined, 'Si Mpus is NOT in Pasar Solo before being summoned by Gift');
 
@@ -817,6 +1210,7 @@ test('Gift-Only Summon Si Mpus: absent from Pasar Solo start, pure cat-language 
   const mpus = b.getSiMpus()!;
   assert.ok(mpus, 'Gift summons Si Oyen');
   assert.equal(mpus.name, 'SI OYEN');
+  assert.equal(b.activeCutin?.portraitFrame, 0);
   assert.equal(mpus.immortal, false, 'Si Oyen cannot self-revive');
   assert.equal(b.activeCutin?.portraitRole, 'mpus');
   assert.ok(/(meo|mrr|nya|hss|purr|grr)/i.test(b.activeCutin!.dialogue), 'Si Mpus speaks strictly cat language');
@@ -836,6 +1230,8 @@ test('Gift-Only Summon Si Mpus: absent from Pasar Solo start, pure cat-language 
 
   // Skill 1: Cakar Kilat (180% ATK + knockdown)
   assert.equal(b.castMpusCakarKilat(true), true);
+  assert.equal(b.activeCutin?.portraitFrame, 1);
+  assert.equal(fighterFrame(mpus), 8);
   assert.equal(mpus.skillCooldowns.cakarKilat, 20);
   assert.equal(preman.hp, 500 - Math.round(mpus.atk * 1.8));
 
@@ -843,6 +1239,8 @@ test('Gift-Only Summon Si Mpus: absent from Pasar Solo start, pure cat-language 
   preman.state = 'idle';
   mpus.state = 'idle';
   assert.equal(b.castMpusMeongPemikat(true), true);
+  assert.equal(b.activeCutin?.portraitFrame, 2);
+  assert.equal(fighterFrame(mpus), 12);
   assert.equal(mpus.skillCooldowns.meongPemikat, 30);
   assert.equal(preman.state, 'stunned');
   assert.equal(preman.stateTimer, 2.5);
@@ -850,6 +1248,8 @@ test('Gift-Only Summon Si Mpus: absent from Pasar Solo start, pure cat-language 
   // Skill 3: Semangat Oyen (+55% Move & Attack Speed Frenzy 10s, NO heal)
   mpus.state = 'idle';
   assert.equal(b.castMpusSemangatOyen(true), true);
+  assert.equal(b.activeCutin?.portraitFrame, 3);
+  assert.equal(fighterFrame(mpus), 14);
   assert.equal(mpus.skillCooldowns.semangatOyen, 35);
   assert.equal(joko.oyenFrenzyTimer, 10);
   assert.equal(joko.hp, 500, 'Semangat Oyen does not heal HP (pure speed & attack speed buff)');
@@ -894,4 +1294,301 @@ test('additional main characters pair by roster and ordinary hits only reach the
   assert.deepEqual([j.targetId, s.targetId, j2.targetId, s2.targetId], [s.id, j.id, s2.id, j2.id]);
   assert.equal(npc.hp, npc.maxHp);
   assert.ok(s.hp < s.maxHp);
+});
+
+test('Gift accounting: streak 1,2,3,3(final) counts 3 pts only, deduplicates eventId, and rejects invalid nominals', () => {
+  const b = new LittleFighterBattle();
+  b.autoCrowd = false;
+  b.handleChatComment('streak_user', 'joko');
+
+  // Intermediate streak updates (giftType=1, repeatEnd=false) are ignored
+  assert.equal(b.onGift({ username: 'streak_user', giftName: 'Rose', giftType: 1, diamondCount: 1, repeatCount: 1, totalDiamonds: 1, repeatEnd: false }), false);
+  assert.equal(b.onGift({ username: 'streak_user', giftName: 'Rose', giftType: 1, diamondCount: 1, repeatCount: 2, totalDiamonds: 2, repeatEnd: false }), false);
+  assert.equal(b.onGift({ username: 'streak_user', giftName: 'Rose', giftType: 1, diamondCount: 1, repeatCount: 3, totalDiamonds: 3, repeatEnd: false }), false);
+  assert.equal(b.giftMeters.joko.points, 0);
+
+  // Final streak event counts exactly 3 points
+  assert.equal(b.onGift({ username: 'streak_user', giftName: 'Rose', giftType: 1, diamondCount: 1, repeatCount: 3, totalDiamonds: 3, repeatEnd: true, eventId: 'tx_streak_1' }), true);
+  assert.equal(b.giftMeters.joko.points, 3);
+  assert.equal(b.donors.get('@streak_user')?.totalCoins, 3);
+
+  // Duplicate eventId is ignored
+  assert.equal(b.onGift({ username: 'streak_user', giftName: 'Rose', giftType: 1, diamondCount: 1, repeatCount: 3, totalDiamonds: 3, repeatEnd: true, eventId: 'tx_streak_1' }), false);
+  assert.equal(b.giftMeters.joko.points, 3);
+  assert.equal(b.donors.get('@streak_user')?.totalCoins, 3);
+
+  // Invalid / zero / mismatched totalDiamonds give 0 points
+  assert.equal(b.onGift({ username: 'streak_user', giftName: 'Rose', diamondCount: 0, repeatCount: 5, totalDiamonds: 0 }), false);
+  assert.equal(b.onGift({ username: 'streak_user', giftName: 'Rose', diamondCount: 10, repeatCount: 2, totalDiamonds: 999 }), false);
+  assert.equal(b.onGift('streak_user', 'Rose', -5), false);
+  assert.equal(b.giftMeters.joko.points, 3);
+});
+
+test('Gotong Royong 60-pt cycle equivalence: 60x1, 6x10, 2x30, 59+1, and 1x60 all produce exact 4 units (1580 HP, 90 ATK) and 168 repair', () => {
+  const patterns: Array<{ label: string; coins: number[] }> = [
+    { label: '60x1', coins: Array(60).fill(1) },
+    { label: '6x10', coins: Array(6).fill(10) },
+    { label: '2x30', coins: [30, 30] },
+    { label: '59+1', coins: [59, 1] },
+    { label: '1x60', coins: [60] },
+  ];
+
+  for (const { label, coins } of patterns) {
+    for (const team of ['joko', 'sura'] as const) {
+      const b = new LittleFighterBattle();
+      b.autoCrowd = false;
+      const base = team === 'joko' ? b.riceBase : b.gateBase;
+      base.hp = base.maxHp - 500;
+      const initialIds = new Set(b.fighters.map(f => f.id));
+
+      coins.forEach((c, idx) => {
+        b.onGift(`donor_${idx}`, 'Doughnut', c, team);
+      });
+
+      const added = b.fighters.filter(f => !initialIds.has(f.id));
+      assert.equal(added.length, 4, `${label} (${team}): spawns exactly 4 units`);
+      assert.equal(added.reduce((s, f) => s + f.maxHp, 0), 1580, `${label} (${team}): total HP 1580`);
+      assert.equal(added.reduce((s, f) => s + f.atk, 0), 90, `${label} (${team}): total ATK 90`);
+      assert.equal(base.hp, base.maxHp - 500 + 168, `${label} (${team}): repairs 168 HP once`);
+      assert.equal(b.giftMeters[team].points, 0);
+      assert.equal(b.giftMeters[team].cooldownTimer, 30);
+    }
+  }
+});
+
+test('Per-gift signature effects (ID LIVE tray): Rose troops, Heart Me base/hero heal, Nusantara Coin item drop, and Rosa 10-coin squad+repair', () => {
+  const b = new LittleFighterBattle();
+  b.autoCrowd = false;
+  b.items = [];
+  const joko = b.getHero('joko')!;
+  joko.hp = 500;
+  b.riceBase.hp = 7000;
+
+  // 1x Rose -> +1 regular troop
+  const beforeRose = b.livingByTeam('joko').length;
+  b.onGift({ username: 'r1', giftName: 'Rose', diamondCount: 1, repeatCount: 1, totalDiamonds: 1, giftType: 1, repeatEnd: true, teamOverride: 'joko' });
+  assert.equal(b.livingByTeam('joko').length, beforeRose + 1, '1x Rose spawns +1 regular troop');
+
+  // 1x Heart Me -> +80 base HP & +35 hero HP
+  b.onGift({ username: 'h1', giftName: 'Heart Me', diamondCount: 1, repeatCount: 1, totalDiamonds: 1, giftType: 1, repeatEnd: true, teamOverride: 'joko' });
+  assert.equal(b.riceBase.hp, 7080, '1x Heart Me repairs base +80 HP');
+  assert.equal(joko.hp, 535, '1x Heart Me heals hero +35 HP');
+
+  // 1x Nusantara Coin -> drops 1 LF2 item
+  b.onGift({ username: 'n1', giftName: 'Nusantara Coin', diamondCount: 1, repeatCount: 1, totalDiamonds: 1, giftType: 0, repeatEnd: true, teamOverride: 'joko' });
+  assert.equal(b.items.length, 1, '1x Nusantara Coin drops 1 LF2 item');
+
+  // 10x Heart Me -> +450 base HP (+168 from milestone 10 too!) & heals allies
+  const before10Heart = b.riceBase.hp;
+  const heroBefore10 = joko.hp;
+  b.onGift({ username: 'h10', giftName: 'Heart Me', diamondCount: 1, repeatCount: 10, totalDiamonds: 10, giftType: 1, repeatEnd: true, teamOverride: 'joko' });
+  assert.ok(b.riceBase.hp >= before10Heart + 450, '10x Heart Me repairs base >= +450 HP');
+  assert.equal(joko.hp, heroBefore10 + 60, '10x Heart Me heals living allies +60 HP');
+});
+
+test('Unassigned gifts wait 30s without defaulting to Joko; chat resolves them, timeout records donor credit with zero combat effect', () => {
+  const b = new LittleFighterBattle();
+  b.autoCrowd = false;
+
+  // Unassigned user A sends 30 coins -> does NOT go to Joko or Sura yet!
+  b.onGift('stranger_a', 'Doughnut', 30);
+  assert.equal(b.giftMeters.joko.points, 0);
+  assert.equal(b.giftMeters.sura.points, 0);
+  assert.equal(b.unassignedGifts.length, 1);
+
+  // User A types "sura" within 30s -> resolves to Sura and summons Bandit!
+  b.handleChatComment('stranger_a', 'sura');
+  assert.equal(b.unassignedGifts.length, 0);
+  assert.equal(b.giftMeters.sura.points, 30);
+  assert.ok(b.getBandit(), 'Unassigned gift resolved by typing "sura" summons Bandit');
+
+  // Unassigned user B sends 10 coins and never chooses a team -> expires after 30s with donor credit only
+  b.onGift('stranger_b', 'Rosa', 10);
+  assert.equal(b.donors.get('@stranger_b')?.totalCoins, 10);
+  for (let i = 0; i < 650; i++) {
+    b.activeCutin = undefined;
+    b.step(0.05);
+  }
+  assert.equal(b.unassignedGifts.length, 0);
+  assert.equal(b.giftMeters.joko.points, 0, 'Expired unassigned gift never defaults to Joko');
+  assert.equal(b.giftMeters.sura.points, 30, 'Expired unassigned gift adds zero combat points');
+});
+
+test('Account team lock persists across KO until round ends, and cooldown buffers pending points up to 60', () => {
+  const b = new LittleFighterBattle();
+  b.autoCrowd = false;
+
+  // Viewer joins Sura, contributes 60 -> locked to Sura even after KO
+  const v = b.handleChatComment('loyal_sura', 'preman')!;
+  b.onGift('loyal_sura', 'Doughnut', 60);
+  assert.equal(b.giftMeters.sura.cooldownTimer, 30);
+  v.state = 'ko';
+
+  // Even if they type "joko" after KO in the same round, subsequent gift stays locked to Sura & buffers in pendingPoints (cap 60)
+  b.handleChatComment('loyal_sura', 'joko');
+  b.onGift('loyal_sura', 'Doughnut', 40);
+  b.onGift('loyal_sura', 'Doughnut', 50); // 40 + 50 = 90 -> capped at 60 pending
+  assert.equal(b.giftMeters.joko.points, 0, 'Locked Sura contributor cannot switch gift team mid-round');
+  assert.equal(b.giftMeters.sura.pendingPoints, 60, 'Pending points capped at 60 during 30s cooldown');
+
+  // After 30s cooldown expires, buffered 60 pending points flush automatically
+  b.fighters = [b.getHero('joko')!, b.getHero('sura')!];
+  for (let i = 0; i < 610; i++) {
+    b.activeCutin = undefined;
+    b.step(0.05);
+  }
+  assert.equal(b.giftMeters.sura.cyclesCompleted, 2, 'Buffered pending points execute once 30s cooldown ends');
+
+  // Round reset clears meters, cooldowns, pending points, and team lock
+  b.spawnWave(2);
+  assert.equal(b.giftMeters.sura.points, 0);
+  assert.equal(b.giftMeters.sura.pendingPoints, 0);
+  assert.equal(b.giftMeters.sura.cooldownTimer, 0);
+  b.handleChatComment('loyal_sura', 'joko');
+  b.onGift('loyal_sura', 'Rosa', 10);
+  assert.equal(b.giftMeters.joko.points, 10, 'New round unlocks account to choose a new team');
+});
+
+test('Full team (12 living) queues meter spawns up to 10s, prioritizes unique summons over squad, and never evicts viewers', () => {
+  const b = new LittleFighterBattle();
+  b.autoCrowd = false;
+  // Fill Kubu Joko to exactly 12 living fighters (with viewer fighters!)
+  const viewers: string[] = [];
+  for (let i = 0; b.livingByTeam('joko').length < 12; i++) {
+    const f = b.joinViewer(`viewer_${i}`, 'joko', { team: 'joko', spotlight: false });
+    viewers.push(f.id);
+  }
+  assert.equal(b.livingByTeam('joko').length, 12);
+
+  // Trigger 100 pts while full -> all 4 spawns wait in pendingMeterSpawns, ZERO viewers evicted!
+  b.onGift('full_donor', 'Hand Hearts', 100, 'joko');
+  assert.equal(b.livingByTeam('joko').length, 12);
+  assert.ok(viewers.every(id => b.fighters.some(f => f.id === id && f.state !== 'ko')), 'never evicts viewer fighters');
+  assert.equal(b.pendingMeterSpawns.length, 4);
+
+  // Free 1 slot -> unique summon (Oyen or Karto, priority 2) enters BEFORE regular squad!
+  const nonViewer = b.fighters.find(f => f.team === 'joko' && !f.isViewer && !f.immortal)!;
+  nonViewer.state = 'ko';
+  b.step(0.05);
+  assert.ok(b.getSiMpus() || b.getMbahKarto(), 'unique summon takes freed slot ahead of regular squad');
+
+  // Remaining pending spawns cancel cleanly after 10s wait if slots stay full
+  for (let i = 0; i < 210; i++) {
+    b.activeCutin = undefined;
+    b.step(0.05);
+  }
+  assert.equal(b.pendingMeterSpawns.length, 0, 'unspawned pending meter units cancel after 10s');
+});
+
+test('Penjudi (Sura 60-pt guardian) mirrors Mbah Karto symmetrically: heals/cleanses Sura allies and damages/roots Joko enemies only', () => {
+  const b = new LittleFighterBattle();
+  b.autoCrowd = false;
+  assert.equal(b.getPenjudi(), undefined);
+
+  b.onGift('sura_60', 'Doughnut', 60, 'sura');
+  const penjudi = b.getPenjudi()!;
+  assert.ok(penjudi, '60 pts for Sura summons Penjudi');
+  assert.equal(penjudi.name, 'PENJUDI');
+  assert.equal(penjudi.maxHp, 750);
+  assert.equal(penjudi.atk, 32);
+  assert.equal(penjudi.immortal, false);
+
+  const sura = b.getHero('sura')!;
+  const joko = b.getHero('joko')!;
+  penjudi.x = 1500; penjudi.z = 1000;
+  sura.x = 1550; sura.z = 1000;
+  sura.hp = 400; sura.state = 'stunned'; sura.stateTimer = 3; sura.rootTimer = 4;
+  joko.x = 1600; joko.z = 1000;
+  joko.hp = 500; joko.state = 'stunned'; joko.stateTimer = 3;
+  b.fighters = [penjudi, sura, joko];
+
+  // Skill 1: Taruhan Nyawa -> heals Sura +25% & cleanses stun/root; does NOT heal or cleanse Joko!
+  assert.equal(b.activeCutin?.portraitRole, 'penjudi');
+  assert.equal(b.activeCutin?.portraitFrame, 0);
+  assert.equal(b.castPenjudiTaruhan(true), true);
+  assert.equal(b.activeCutin?.portraitRole, 'penjudi');
+  assert.equal(b.activeCutin?.portraitFrame, 1);
+  assert.equal(fighterFrame(penjudi), 24);
+  assert.equal(penjudi.skillCooldowns.taruhanNyawa, 35);
+  assert.equal(sura.state, 'idle');
+  assert.equal(sura.rootTimer, 0);
+  assert.equal(sura.hp, 400 + Math.round(sura.maxHp * 0.25));
+  assert.equal(joko.hp, 500, 'Penjudi Taruhan Nyawa never heals Joko');
+  assert.equal(joko.state, 'stunned', 'Penjudi Taruhan Nyawa never cleanses Joko');
+
+  // Skill 2: Dadu Kematian -> 160% ATK AoE + 1.5s knockdown on Joko only
+  joko.state = 'idle';
+  penjudi.state = 'idle';
+  const suraHpBefore = sura.hp;
+  assert.equal(b.castPenjudiDaduMaut(true), true);
+  assert.equal(b.activeCutin?.portraitFrame, 2);
+  assert.equal(fighterFrame(penjudi), 26);
+  assert.ok(b.sparks.some(s => s.effect === 'dice'));
+  assert.ok(b.soundEvents.includes('skillDice'));
+  assert.equal(penjudi.skillCooldowns.daduMaut, 25);
+  assert.equal(joko.hp, 500 - Math.round(penjudi.atk * 1.6));
+  assert.equal(joko.state, 'knockdown');
+  assert.equal(joko.stateTimer, 1.5);
+  assert.equal(sura.hp, suraHpBefore, 'Penjudi Dadu Kematian never damages Sura');
+
+  // Skill 3: Jerat Hutang -> 5s root on Joko only (with chain rootStyle)
+  joko.state = 'idle'; joko.y = 0; joko.vy = 0;
+  penjudi.state = 'idle';
+  assert.equal(b.castPenjudiJeratHutang(true), true);
+  assert.equal(b.activeCutin?.portraitFrame, 3);
+  assert.equal(fighterFrame(penjudi), 28);
+  assert.ok(b.sparks.some(s => s.effect === 'chain'));
+  assert.ok(b.soundEvents.includes('skillChain'));
+  assert.equal(penjudi.skillCooldowns.jeratHutang, 45);
+  assert.equal(joko.rootTimer, 5);
+  assert.equal(joko.rootStyle, 'chain');
+  assert.equal(sura.rootTimer, 0, 'Penjudi Jerat Hutang never roots Sura');
+
+  // KO on death (no self-revive)
+  b.applyDamage(penjudi, penjudi.maxHp);
+  assert.equal(penjudi.state, 'ko');
+});
+
+test('Chat comment summons help ONLY once per round (extra help requires gift), and concurrent unique summons queue until KO with sponsorName', () => {
+  const b = new LittleFighterBattle();
+  b.autoCrowd = false;
+
+  // 1. Viewer can summon via chat ONCE per round
+  const first = b.handleChatComment('budi_once', 'joko');
+  assert.ok(first, 'first chat comment in round spawns viewer fighter');
+  first.state = 'ko';
+
+  // Second chat comment in the same round is blocked even after KO
+  const second = b.handleChatComment('budi_once', 'joko');
+  assert.equal(second, undefined, 'viewer cannot summon again via chat in the same round');
+
+  // Gift still works for extra help in the same round!
+  const beforeGift = b.livingByTeam('joko').length;
+  b.onGift('budi_once', 'Rose', 1);
+  assert.equal(b.livingByTeam('joko').length, beforeGift + 1, 'viewer can still summon extra help via gift');
+
+  // Next round unlocks the 1x chat summon again
+  b.spawnWave(2);
+  const nextRoundFighter = b.handleChatComment('budi_once', 'joko');
+  assert.ok(nextRoundFighter, 'new round resets 1x chat summon allowance');
+
+  // 2. Concurrent Oyen gift summons queue behind the living Oyen and auto-spawn on KO with each sponsorName
+  b.onGift('sponsor_satu', 'Doughnut', 30, 'joko');
+  const oyen1 = b.getSiMpus()!;
+  assert.equal(oyen1.sponsorName, '@sponsor_satu');
+
+  b.giftMeters.joko.points = 0;
+  b.giftMeters.joko.cooldownTimer = 0;
+  b.onGift('sponsor_dua', 'Doughnut', 30, 'joko');
+  assert.equal(b.fighters.filter(f => f.role === 'mpus' && f.state !== 'ko').length, 1, 'only 1 Oyen active at a time');
+  assert.equal(b.summonQueues.mpus.length, 1);
+  assert.equal(b.summonQueues.mpus[0].sponsorName, '@sponsor_dua');
+
+  // When oyen1 dies (KO), oyen2 spawns automatically with @sponsor_dua!
+  b.applyDamage(oyen1, oyen1.maxHp + 1);
+  b.step(0.05);
+  const oyen2 = b.getSiMpus()!;
+  assert.ok(oyen2 && oyen2.id !== oyen1.id);
+  assert.equal(oyen2.sponsorName, '@sponsor_dua');
+  assert.equal(b.summonQueues.mpus.length, 0);
 });

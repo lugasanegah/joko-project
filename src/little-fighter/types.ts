@@ -9,6 +9,8 @@ export type FighterRole =
   | 'laras'
   | 'mpus'
   | 'karto'
+  | 'bandit'
+  | 'penjudi'
   | 'preman';
 
 export type FighterState =
@@ -31,6 +33,7 @@ export type FighterState =
 export interface Fighter {
   id: string;
   ownerId?: string;
+  sponsorName?: string;
   name: string;
   team: Team;
   role: FighterRole;
@@ -60,6 +63,19 @@ export interface Fighter {
   finisher?: boolean;
   animTime: number;
   hitFlash: number;
+  summonSkill?:
+    | 'kartoDoa'
+    | 'kartoTongkat'
+    | 'kartoJerat'
+    | 'mpusCakar'
+    | 'mpusMeong'
+    | 'mpusSemangat'
+    | 'banditTebasan'
+    | 'banditGertak'
+    | 'banditSerbu'
+    | 'penjudiTaruhan'
+    | 'penjudiDadu'
+    | 'penjudiJerat';
   healTimer: number;
   healTone?: 'green' | 'red';
   koFade: number;
@@ -71,6 +87,7 @@ export interface Fighter {
   ragaAbadiTimer: number;
   tirtaSuciTimer: number;
   rootTimer: number;
+  rootStyle?: 'earth' | 'chain';
   oyenFrenzyTimer: number;
   skillCooldowns: Record<string, number>;
   leapTargetX?: number;
@@ -91,8 +108,6 @@ export interface Fighter {
   drinkKind?: 'susu' | 'jamu';
   retreatedOnce: boolean;
   retreatTimer: number;
-  shoutText?: string;
-  shoutTimer: number;
 }
 
 export interface BaseObjective {
@@ -103,6 +118,18 @@ export interface BaseObjective {
   hp: number;
   maxHp: number;
   hitFlash: number;
+  collapseTimer: number;
+}
+
+export const BASE_COLLAPSE_SEC = 0.8;
+
+// Row-major frame in the 2×2 base atlas. Repairs can undo damage independently of reinforcements.
+export function baseDamageStage({ hp, maxHp }: Pick<BaseObjective, 'hp' | 'maxHp'>): 0 | 1 | 2 | 3 {
+  const remaining = maxHp > 0 ? hp / maxHp : 0;
+  if (remaining <= 0.25) return 3;
+  if (remaining <= 0.5) return 2;
+  if (remaining <= 0.75) return 1;
+  return 0;
 }
 
 export type ItemKind = 'pentungan' | 'cangkul' | 'batu' | 'peti' | 'susu' | 'jamu';
@@ -166,7 +193,7 @@ export interface HitSpark {
   maxLife: number;
   color: string;
   ring?: boolean;
-  effect?: 'dust' | 'quake' | 'heal' | 'slash';
+  effect?: 'blessing' | 'dust' | 'quake' | 'slash' | 'dice' | 'chain' | 'roar';
   facing?: 1 | -1;
 }
 
@@ -188,17 +215,69 @@ export interface FeedEntry {
   time: number;
 }
 
+export type RecognitionTier = 'supporter' | 'spotlight' | 'sultan';
+
+export interface GiftEventInput {
+  username: string;
+  giftName: string;
+  totalDiamonds?: number;
+  diamondCount?: number;
+  repeatCount?: number;
+  giftType?: number;
+  repeatEnd?: boolean;
+  eventId?: string;
+  teamOverride?: Team;
+}
+
+export interface TeamGiftMeter {
+  points: number;
+  pendingPoints: number;
+  cooldownTimer: number;
+  cyclesCompleted: number;
+}
+
+export interface UnassignedGiftContribution {
+  ownerId: string;
+  name: string;
+  giftName: string;
+  coins: number;
+  repeatCount: number;
+  points: number;
+  expiresIn: number;
+}
+
+export interface PendingMeterSpawn {
+  id: string;
+  team: Team;
+  kind: 'squad' | 'summon';
+  role: 'warga' | 'pedagang' | 'preman' | 'mpus' | 'bandit' | 'karto' | 'penjudi';
+  sponsorName: string;
+  waitTimer: number;
+  priority: number;
+}
+
+export interface SupporterRecognition {
+  ownerId: string;
+  name: string;
+  team?: Team;
+  tier: RecognitionTier;
+  coins: number;
+  giftName: string;
+}
+
 export interface DonorEntry {
   ownerId: string;
   name: string;
   totalCoins: number;
-  team: Team;
+  team?: Team;
+  recognition?: RecognitionTier;
 }
 
 export interface SkillCutin {
   team: Team;
   heroName: string;
-  portraitRole?: 'joko' | 'sura' | 'karto' | 'mpus';
+  portraitFrame: number;
+  portraitRole?: 'joko' | 'sura' | 'karto' | 'mpus' | 'bandit' | 'penjudi';
   skillName: string;
   dialogue: string;
   accentColor: string;
@@ -229,6 +308,15 @@ export interface ArenaBounds {
 export const HEAL_PULSE_SEC = 1.0;
 export const TIRTA_RADIUS = 260;
 export const TIRTA_DEPTH = TIRTA_RADIUS / 1.2;
+
+// Story acts follow the master script, independently of the arena round counter.
+export const ARENA_TITLE = {
+  series: 'Joko Si Petani Solo',
+  act: 'ACT I',
+  title: 'THE FORGOTTEN CHILD',
+  translation: 'Anak yang Dilupakan',
+  duel: 'JOKO ⚔ SURA',
+} as const;
 
 export const ARENA: ArenaBounds = {
   worldWidth: 3240, // 3x viewport width for true Little Fighter side-scrolling!

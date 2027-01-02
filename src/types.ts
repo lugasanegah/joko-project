@@ -13,6 +13,7 @@ export interface ChatEventPayload {
 
 export interface GiftEventPayload {
   user: TikTokUser;
+  eventId?: string;
   giftId: number;
   giftName: string;
   giftType: number;

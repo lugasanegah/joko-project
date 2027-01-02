@@ -1,0 +1,105 @@
+{
+  "status": "proposal_only",
+  "version": 1,
+  "mode": "lf",
+  "reviewedOn": "2027-01-03",
+  "title": "Gotong Royong Joko dan Sura",
+  "scope": "Bahan diskusi untuk Gemini dan pemilik. Jangan impor ke permainan sebelum disetujui. Semua angka kekuatan di bawah adalah hipotesis uji.",
+  "catalog": {
+    "region": "ID",
+    "sources": {
+      "regional": "https://scrollplay.live/gifts/by-country",
+      "coins": "https://scrollplay.live/gifts",
+      "crossCheck": "https://streamcozy.com/id/resources/tiktok-gifts/"
+    },
+    "note": "Seleksi katalog publik pihak ketiga. Cek ketersediaan, giftId, nama dan koin satuan di ruang LIVE Indonesia. Jangan memakai contoh harga sebagai pengganti data acara atau sebagai nilai pencairan kreator.",
+    "examples": [
+      { "coins": 1, "names": ["Rose", "GG", "TikTok", "Ice Cream Cone", "Heart Me"] },
+      { "coins": 5, "names": ["Finger Heart", "Padang Rice"] },
+      { "coins": 10, "names": ["Rosa", "Friendship Necklace", "I love you"] },
+      { "coins": 20, "names": ["Perfume"] },
+      { "coins": 30, "names": ["Doughnut", "Bouquet Flower"] },
+      { "coins": 99, "names": ["Hat and Mustache"] },
+      { "coins": 100, "names": ["Hand Hearts", "Confetti", "Mishka Bear"] },
+      { "coins": 199, "names": ["Sunglasses"] },
+      { "coins": 299, "names": ["Corgi"] },
+      { "coins": 500, "names": ["Money Gun"] },
+      { "coins": 1000, "names": ["Galaxy"] }
+    ]
+  },
+  "routing": {
+    "commands": { "joko": "joko", "preman": "sura", "sura": "sura" },
+    "priority": ["activeFighter", "queuedTeam", "explicitChatThisRound"],
+    "unassigned": "Simpan kontribusi sementara per akun selama 30 detik sambil meminta pilihan kubu. Jika habis, catat dukungan tanpa efek tempur. Jangan otomatis memilih Joko.",
+    "locked": "Kunci kubu kontribusi pertama hingga ronde berakhir, termasuk saat KO. Saat antrean, tetapkan kubu saat ronde mulai mengikuti pilihan terakhir.",
+    "lobby": "Antrekan kontribusi untuk kedua kubu dengan aturan sama. Proses sekali setelah markas dan petarung siap. Jangan memanggil Bandit tersendiri saat jeda.",
+    "freePlay": "Komentar tetap dapat memanggil petarung tanpa gift. Saat mengukur keseimbangan, matikan penonton otomatis dan like. Jika dipakai, arahkan like menurut kubu dan buat penonton otomatis bergantian.",
+    "sampleOverlay": "Ketik JOKO atau PREMAN • Semua gift bantu kubumu • 50 bala bantuan • 100 penjaga"
+  },
+  "accounting": {
+    "streak": "Untuk giftType 1, abaikan update sementara. Hitung hanya repeatEnd=true. Simpan ID transaksi final bila tersedia agar pengiriman ulang diabaikan. Jangan menggabungkan dua gift berbeda dari akun yang sama.",
+    "unit": "Gunakan totalDiamonds dari server sekali saja setelah validasi terhadap diamondCount × repeatCount. Nilai tidak valid, nol atau harga hilang tidak memberi poin.",
+    "credit": "Peringkat donor mencatat nominal sah penuh sekali. Satu koin memberi satu poin ke meter tim hingga batas per acara. Gift baru tidak menambah petarung pengirim, HP, elite, revive, jurus atau kekebalan secara otomatis."
+  },
+  "meter": {
+    "scope": "team_per_round",
+    "cyclePoints": 100,
+    "maxPointsPerFinalEvent": 100,
+    "cooldownSecondsAfterCycle": 30,
+    "pendingPointsCap": 100,
+    "maxLivingPerTeam": 12,
+    "rule": "Mulai dari nol. Jalankan tiap ambang yang terlewati sekali, berurutan. Setelah 100, reset dan mulai jeda tim. Sisa poin dan kontribusi saat jeda ditampung hingga 100 untuk diproses sesudah jeda. Tampilkan sisa jeda dan status penuh. Poin berlebih hanya untuk apresiasi. Kosongkan saat ronde usai.",
+    "milestones": [
+      {
+        "at": 10, "kind": "repair", "maxHpFraction": 0.02,
+        "joko": "Gudang Beras", "sura": "Gerbang Pasar",
+        "rule": "Bulatkan ke HP terdekat. Maksimal HP penuh, tanpa menghidupkan markas hancur. Jika penuh, tampilkan apresiasi saja."
+      },
+      {
+        "at": 30, "kind": "squad", "count": 2, "hpEach": 155, "atkEach": 16,
+        "joko": ["warga", "pedagang"], "sura": ["preman", "preman"],
+        "rule": "Pasukan biasa tanpa status elite. Dahulukan slot summon unik jika ambang dilewati bersamaan."
+      },
+      {
+        "at": 50, "kind": "summon", "hp": 520, "extraHpPerRound": 50, "atk": 26,
+        "joko": "Oyen", "sura": "Bandit",
+        "rule": "Oyen tetap tanpa item. Bandit tetap boleh memakai item. Uji Serbu untuk Bandit dengan bonus gerak dan laju serang 55% selama 10 detik seperti Semangat Oyen. Jangan menambah damage pukulan. Ukur lagi keuntungan item dan jurus Oyen."
+      },
+      {
+        "at": 100, "kind": "summon", "hp": 750, "extraHpPerRound": 80, "atk": 32,
+        "joko": "Mbah Karto", "sura": "Mandor",
+        "rule": "Mandor adalah usulan baru. Untuk prototipe gunakan sprite preman dengan penanda khusus. Samakan jangkauan, batas sasaran, jeda, heal 25%, pembersihan efek negatif dan durasi kontrol dengan Karto. Jangan salin penargetan kubu Joko."
+      }
+    ],
+    "capacity": "Maksimal satu per tokoh unik. Jika masih hidup, pulihkan hingga 25% HP maksimum tanpa memaksa jurus. Jika sudah KO, panggil ulang. Jika penuh, tunggu slot sampai 10 detik lalu batalkan unit yang tidak masuk. Jangan mengeluarkan petarung penonton.",
+    "recognitionOnly": [
+      { "fromCoins": 299, "effect": "Lencana pendukung" },
+      { "fromCoins": 500, "effect": "Sorotan nama dan lencana emas" },
+      { "fromCoins": 1000, "effect": "Sultan dengan aura emas dan penghormatan akhir ronde" }
+    ],
+    "recognitionRule": "Pilih satu apresiasi tertinggi per acara. Nama dan efek visual saja, tanpa kelebihan tempur di atas 100 poin."
+  },
+  "baseline": {
+    "note": "Hasil aturan lama di main, bukan hasil proposal. Ronde 1, satu akun baru per kubu, teamOverride eksplisit. Angka berikut hanya unit baru, tidak termasuk hero dan efek skill.",
+    "newUnitsAt100": {
+      "joko": { "count": 5, "totalHp": 1969, "totalAtk": 127 },
+      "sura": { "count": 4, "totalHp": 1119, "totalAtk": 99 }
+    },
+    "experiment": "LittleFighterBattle, rngState 1 sampai 20 sebelum reset, dua urutan pengirim per seed, satu gift per kubu saat mulai, tanpa like atau chat tambahan. Berhenti saat lastRoundWinner atau 6000 langkah 0,05 detik. open berarti belum selesai. Kontrol nol mengulang setiap seed dua kali.",
+    "results": [
+      { "autoCrowd": false, "coinsEach": 0, "joko": 0, "sura": 0, "open": 40, "meanRiceHp": 6994, "meanGateHp": 8325.7 },
+      { "autoCrowd": false, "coinsEach": 50, "joko": 0, "sura": 0, "open": 40, "meanRiceHp": 7997.1, "meanGateHp": 6242.95 },
+      { "autoCrowd": false, "coinsEach": 100, "joko": 9, "sura": 0, "open": 31, "meanRiceHp": 8336.225, "meanGateHp": 2039.6 },
+      { "autoCrowd": true, "coinsEach": 0, "joko": 0, "sura": 0, "open": 40, "meanRiceHp": 8193, "meanGateHp": 6202.15 },
+      { "autoCrowd": true, "coinsEach": 50, "joko": 2, "sura": 0, "open": 38, "meanRiceHp": 8167.825, "meanGateHp": 4473.6 },
+      { "autoCrowd": true, "coinsEach": 100, "joko": 13, "sura": 0, "open": 27, "meanRiceHp": 8400, "meanGateHp": 1086.15 }
+    ]
+  },
+  "nextReview": [
+    "Sebelum aktivasi, konfirmasi contoh gift di ruang LIVE. Ganti harga simulasi Corgi 50/100 dan Ice Cream 30. Jangan menganggap Boxing 50 sebagai harga terverifikasi.",
+    "Periksa server/index.ts, src/types.ts, src/little-fighter/LittleFighterEngine.ts, combat.ts, setupPanel.ts dan test/game/test-little-fighter.ts. Panel simulasi harus melewati jalur gift yang sama. Jangan mengubah mode cerita atau Reels.",
+    "Uji streak 1, 2, 3, 3 final menjadi 3 poin. Uji 100×1, 10×10, 2×50, 99+1 dan 1×100 dalam satu siklus. Uji gift asing, lobi, KO, pergantian ronde, slot penuh, duplikat dan cooldown.",
+    "Target nominal per 100 poin ronde 1 dengan slot cukup dan tanpa summon aktif adalah 4 unit, 1580 HP, 90 ATK, perbaikan maksimal 168 HP di tiap sisi. Ini tidak menjamin rasio menang sama.",
+    "Setelah prototipe tersedia, ulangi simulasi berpasangan dengan dan tanpa penonton otomatis. Catat ronde terbuka, selisih HP markas, waktu selesai dan kemenangan. Target awal selisih rerata HP markas di bawah 5% HP maksimum dan 45–55% kemenangan per tim dari minimal 100 ronde selesai per skenario."
+  ]
+}

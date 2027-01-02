@@ -5,11 +5,12 @@ import type {
   GiftEventPayload,
   LikeEventPayload,
 } from '../types';
+import { ARENA_TITLE } from './types';
 import { LittleFighterEngine } from './LittleFighterEngine';
 
 export function startLittleFighterMode(canvas: HTMLCanvasElement, isObs: boolean): void {
-  const giftCat = new URLSearchParams(window.location.search).get('mpus') === 'gift';
-  const engine = new LittleFighterEngine(canvas, giftCat ? 'gift' : 'support');
+  document.title = `${ARENA_TITLE.series} · ${ARENA_TITLE.act} — ${ARENA_TITLE.title}`;
+  const engine = new LittleFighterEngine(canvas);
   engine.start();
 
   const panel = document.getElementById('dev-panel');
@@ -27,8 +28,10 @@ export function startLittleFighterMode(canvas: HTMLCanvasElement, isObs: boolean
   let statusBadge: HTMLSpanElement | null = null;
 
   if (panel && !isObs) {
+    panel.classList.add('arena-panel');
+    logList.id = 'event-log';
     panel.innerHTML = `
-      <h2>Little Fighter • Pasar Solo</h2>
+      <h2>${ARENA_TITLE.series} · ${ARENA_TITLE.act}</h2>
       <div class="status-row">
         <span id="lf-badge" class="badge badge-idle">Disconnected</span>
         <button id="lf-audio" type="button" class="secondary">🔊 BGM &amp; SFX: ON</button>
@@ -43,42 +46,47 @@ export function startLittleFighterMode(canvas: HTMLCanvasElement, isObs: boolean
         <button id="lf-disconnect" type="button" class="secondary">Disconnect</button>
       </form>
       <div class="control-group">
-        <label>Simulasi Penonton &amp; 4 Tier Gift TikTok</label>
-        <div class="sim-buttons">
-          <button type="button" id="lf-join-joko">👤 Ketik "Joko"</button>
-          <button type="button" id="lf-join-sura">💀 Ketik "Preman"</button>
-          <button type="button" id="lf-gift-t1">🌹 T1 Rose (1 koin)</button>
-          <button type="button" id="lf-gift-t2">🍩 T2 Donut (30 koin)</button>
-          <button type="button" id="lf-gift-t3">🎩 T3 Corgi Revive (100)</button>
-          <button type="button" id="lf-gift-t4">🌌 T4 Galaxy SULTAN (1000)</button>
-          <button type="button" id="lf-gift-sura">🍦 Gift Preman Sura (30)</button>
-          <button type="button" id="lf-like">❤️ Like (+Heal)</button>
-          <button type="button" id="lf-drop-item">📦 Drop Item LF2</button>
-          <button type="button" id="lf-joko-aji">✨ Joko: Aji Raga</button>
-          <button type="button" id="lf-joko-baja">💨 Joko: Hantaman Baja</button>
-          <button type="button" id="lf-joko-tirta">🌊 Joko: Tirta Suci</button>
-          <button type="button" id="lf-joko-murka">🔥 Joko: Murka Rakyat</button>
-          <button type="button" id="lf-sura-raga">🛡️ Sura: Raga Abadi</button>
-          <button type="button" id="lf-sura-murka">🌋 Sura: Murka Jagat</button>
-          <button type="button" id="lf-sura-renggut">🩸 Sura: Renggut Sukma</button>
-          <button type="button" id="lf-sura-titah">👑 Sura: Titah Ketua</button>
-          <button type="button" id="lf-summon-karto">👴 Summon Mbah Karto</button>
-          <button type="button" id="lf-karto-doa">🌿 Karto: Doa Sesepuh</button>
-          <button type="button" id="lf-karto-tongkat">⚡ Karto: Hentakan Tongkat</button>
-          <button type="button" id="lf-karto-jerat">🪢 Karto: Tanah Leluhur (5s)</button>
-          ${giftCat ? `
-          <button type="button" id="lf-summon-mpus">🐱 Summon Si Oyen</button>
-          <button type="button" id="lf-mpus-cakar">🐾 Oyen: Cakar Kilat</button>
-          <button type="button" id="lf-mpus-meong">😼 Oyen: Meong Pemikat</button>
-          <button type="button" id="lf-mpus-semangat">🐟 Oyen: Semangat Oyen</button>
-          ` : ''}
-          <button type="button" id="lf-skip-lobby" class="secondary">⏭️ Skip Antrian 2m</button>
-          <button type="button" id="lf-crowd" class="secondary">🤖 Auto-Crowd: ON</button>
-          <button type="button" id="lf-reset" class="secondary">🔄 Reset Ronde</button>
+        <div class="input-row">
+          <button type="button" id="lf-skip-lobby">Mulai ronde sekarang</button>
+          <button type="button" id="lf-reset" class="secondary">Ulang opening</button>
         </div>
+        <label class="checkbox-row"><input id="lf-crowd" type="checkbox" checked /> Penonton otomatis</label>
       </div>
+      <section aria-labelledby="lf-summon-title">
+        <h3 id="lf-summon-title">Simulasi summon (30 / 60 poin)</h3>
+        <div class="lf-summons">
+          <button type="button" id="lf-summon-mpus">Oyen (Joko)<small>Doughnut 30</small></button>
+          <button type="button" id="lf-summon-karto">Karto (Joko)<small>60 poin</small></button>
+          <button type="button" id="lf-summon-bandit">Bandit (Sura)<small>Doughnut 30</small></button>
+          <button type="button" id="lf-summon-penjudi">Penjudi (Sura)<small>60 poin</small></button>
+        </div>
+      </section>
+      <section aria-labelledby="lf-gift-title">
+        <h3 id="lf-gift-title">Simulasi gift (tray LIVE ID)</h3>
+        <div class="input-row">
+          <select id="lf-gift-team" aria-label="Kubu pengirim">
+            <option value="joko">Kubu Joko</option>
+            <option value="sura">Kubu Sura</option>
+          </select>
+          <select id="lf-gift" aria-labelledby="lf-gift-title">
+            <option value="Rose" data-coins="1" data-repeat="1">🌹 Rose · 1 koin (+1 pasukan)</option>
+            <option value="Rose" data-coins="1" data-repeat="10">🌹 Rose ×10 · 10 koin (+4 pasukan)</option>
+            <option value="Heart Me" data-coins="1" data-repeat="1">❤️ Heart Me · 1 koin (Pulih markas)</option>
+            <option value="Heart Me" data-coins="1" data-repeat="10">❤️ Heart Me ×10 · 10 koin (Heal tim)</option>
+            <option value="Nusantara Coin" data-coins="1" data-repeat="1">🪙 Nusantara Coin · 1 koin (Item LF2)</option>
+            <option value="Rosa" data-coins="10" data-repeat="1">🥀 Rosa · 10 koin (+3 pasukan)</option>
+            <option value="I love you" data-coins="10" data-repeat="1">💕 I love you · 10 koin (+3 pasukan)</option>
+            <option value="Doughnut" data-coins="30" data-repeat="1">🍩 Doughnut · 30 koin (Oyen/Bandit)</option>
+            <option value="Hat and Mustache" data-coins="99" data-repeat="1">🤠 Hat &amp; Mustache · 99 koin (Paket)</option>
+            <option value="Corgi" data-coins="299" data-repeat="1">🐶 Corgi · 299 koin (Lencana)</option>
+            <option value="Money Gun" data-coins="500" data-repeat="1">💵 Money Gun · 500 koin (Sorotan)</option>
+            <option value="Galaxy" data-coins="1000" data-repeat="1">🌌 Galaxy · 1.000 koin (Sultan)</option>
+          </select>
+          <button type="button" id="lf-send-gift">Simulasikan</button>
+        </div>
+      </section>
       <div class="log-box">
-        <h3>Live Brawl Log</h3>
+        <h3>Aktivitas arena</h3>
       </div>
     `;
     panel.querySelector('.log-box')?.append(logList);
@@ -106,147 +114,60 @@ export function startLittleFighterMode(canvas: HTMLCanvasElement, isObs: boolean
       await fetch('/api/disconnect', { method: 'POST' });
     });
 
-    panel.querySelector('#lf-join-joko')?.addEventListener('click', () => {
-      const name = `penonton_${testIdx++}`;
-      engine.battle.handleChatComment(name, 'joko');
-      addLog(`SIM CHAT @${name}: joko`);
+    const simulateGift = (giftName: string, diamondCount: number, team: 'joko' | 'sura', repeatCount = 1) => {
+      const idx = testIdx++;
+      const uniqueId = 'sim_' + idx;
+      const user = { userId: String(idx), uniqueId, nickname: uniqueId };
+      // Route through the exact same chat + gift payload pipeline as TikTok LIVE
+      engine.onChat({ user, comment: team === 'joko' ? 'joko' : 'preman', timestamp: Date.now() });
+      const totalDiamonds = diamondCount * repeatCount;
+      engine.onGift({
+        user,
+        eventId: `sim_evt_${idx}_${Date.now()}`,
+        giftId: idx,
+        giftName,
+        giftType: repeatCount > 1 ? 1 : 0,
+        repeatCount,
+        repeatEnd: true,
+        diamondCount,
+        totalDiamonds,
+        timestamp: Date.now(),
+      });
+      const queued = engine.battle.intermissionTimer > 0;
+      const note = queued ? ' Dititipkan ke meter saat ronde mulai.' : '';
+      addLog(`Simulasi @${uniqueId} · ${giftName} (${totalDiamonds} koin) untuk ${team === 'joko' ? 'Joko' : 'Sura'}.${note}`);
+    };
+    panel.querySelector('#lf-summon-mpus')?.addEventListener('click', () => simulateGift('Doughnut', 30, 'joko'));
+    panel.querySelector('#lf-summon-karto')?.addEventListener('click', () => simulateGift('Doughnut', 30, 'joko', 2));
+    panel.querySelector('#lf-summon-bandit')?.addEventListener('click', () => simulateGift('Doughnut', 30, 'sura'));
+    panel.querySelector('#lf-summon-penjudi')?.addEventListener('click', () => simulateGift('Doughnut', 30, 'sura', 2));
+
+    const giftTeamSelect = panel.querySelector<HTMLSelectElement>('#lf-gift-team')!;
+    const giftSelect = panel.querySelector<HTMLSelectElement>('#lf-gift')!;
+    panel.querySelector('#lf-send-gift')?.addEventListener('click', () => {
+      const selected = giftSelect.selectedOptions[0];
+      const team = giftTeamSelect.value === 'sura' ? 'sura' : 'joko';
+      simulateGift(selected.value, Number(selected.dataset.coins), team, Number(selected.dataset.repeat ?? 1));
     });
 
-    panel.querySelector('#lf-join-sura')?.addEventListener('click', () => {
-      const name = `preman_${testIdx++}`;
-      engine.battle.handleChatComment(name, 'preman');
-      addLog(`SIM CHAT @${name}: preman`);
-    });
-
-    panel.querySelector('#lf-gift-t1')?.addEventListener('click', () => {
-      const name = `rose_${testIdx++}`;
-      engine.battle.onGift(name, 'Rose', 1, 'joko');
-      addLog(`SIM T1 GIFT @${name}: Rose (1 koin)`);
-    });
-
-    panel.querySelector('#lf-gift-t2')?.addEventListener('click', () => {
-      const name = `donut_${testIdx++}`;
-      engine.battle.onGift(name, 'Donut', 30, 'joko');
-      addLog(`SIM T2 GIFT @${name}: Donut Pasukan (30 koin)`);
-    });
-
-    panel.querySelector('#lf-gift-t3')?.addEventListener('click', () => {
-      const name = `corgi_${testIdx++}`;
-      engine.battle.onGift(name, 'Corgi', 100, 'joko');
-      addLog(`SIM T3 GIFT @${name}: Corgi Revive+Jurus (100 koin)`);
-    });
-
-    panel.querySelector('#lf-gift-t4')?.addEventListener('click', () => {
-      const name = `sultan_${testIdx++}`;
-      engine.battle.onGift(name, 'Galaxy', 1000, 'joko');
-      addLog(`SIM T4 SULTAN @${name}: Galaxy (1000 koin)`);
-    });
-
-    panel.querySelector('#lf-gift-sura')?.addEventListener('click', () => {
-      const name = `boss_preman_${testIdx++}`;
-      engine.battle.onGift(name, 'Ice Cream', 30, 'sura');
-      addLog(`SIM GIFT SURA @${name}: Ice Cream Pasukan Preman (30 koin)`);
-    });
-
-    panel.querySelector('#lf-like')?.addEventListener('click', () => {
-      const name = `liker_${testIdx++}`;
-      engine.battle.onLike(name, 15);
-      addLog(`SIM LIKE @${name} (+15)`);
-    });
-
-    panel.querySelector('#lf-drop-item')?.addEventListener('click', () => {
-      const item = engine.battle.spawnGroundItem();
-      addLog(`DROP ITEM: ${item.kind} (durability ${item.durability})`);
-    });
-
-    panel.querySelector('#lf-joko-aji')?.addEventListener('click', () => {
-      engine.battle.castJokoAjiRaga(true);
-      addLog('SKILL JOKO: Aji Raga (+20% HP)');
-    });
-    panel.querySelector('#lf-joko-baja')?.addEventListener('click', () => {
-      engine.battle.castJokoHantamanBaja(true);
-      addLog('SKILL JOKO: Hantaman Baja (Wind Wave)');
-    });
-    panel.querySelector('#lf-joko-tirta')?.addEventListener('click', () => {
-      engine.battle.castJokoTirtaSuci(true);
-      addLog('SKILL JOKO: Tirta Suci (15s Aura)');
-    });
-    panel.querySelector('#lf-joko-murka')?.addEventListener('click', () => {
-      const count = engine.battle.castJokoMurkaRakyat();
-      addLog(`SKILL JOKO: Murka Rakyat (+${count} Warga & Pedagang Solo)`);
-    });
-    panel.querySelector('#lf-sura-raga')?.addEventListener('click', () => {
-      engine.battle.castSuraRagaAbadi(true);
-      addLog('SKILL SURA: Raga Abadi (Kebal DMG & Anti-CC 15s)');
-    });
-    panel.querySelector('#lf-sura-murka')?.addEventListener('click', () => {
-      engine.battle.castSuraMurkaJagat(true);
-      addLog('SKILL SURA: Murka Jagat (AoE + Stun 3s)');
-    });
-    panel.querySelector('#lf-sura-renggut')?.addEventListener('click', () => {
-      engine.battle.castSuraRenggutSukma(true);
-      addLog('SKILL SURA: Renggut Sukma (3x Hit 150% ATK + 50% Lifesteal + 3% Max HP)');
-    });
-    panel.querySelector('#lf-sura-titah')?.addEventListener('click', () => {
-      const count = engine.battle.castSuraTitahKetua();
-      addLog(`SKILL SURA: Titah Ketua (+${count} Preman Pasar)`);
-    });
-    panel.querySelector('#lf-summon-karto')?.addEventListener('click', () => {
-      engine.battle.summonMbahKarto(`sultan_${testIdx++}`);
-      addLog('BIG GIFT SUMMON: Mbah Karto turun ke arena!');
-    });
-    panel.querySelector('#lf-karto-doa')?.addEventListener('click', () => {
-      if (!engine.battle.getMbahKarto()) engine.battle.summonMbahKarto();
-      engine.battle.castKartoDoaSesepuh(true);
-      addLog('SKILL MBAH KARTO: Doa Sesepuh (+25% HP & Cleanse Stun)');
-    });
-    panel.querySelector('#lf-karto-tongkat')?.addEventListener('click', () => {
-      if (!engine.battle.getMbahKarto()) engine.battle.summonMbahKarto();
-      engine.battle.castKartoHentakanTongkat(true);
-      addLog('SKILL MBAH KARTO: Hentakan Tongkat (160% ATK AoE + KD)');
-    });
-    panel.querySelector('#lf-karto-jerat')?.addEventListener('click', () => {
-      if (!engine.battle.getMbahKarto()) engine.battle.summonMbahKarto();
-      engine.battle.castKartoTanahLeluhur(true);
-      addLog('SKILL MBAH KARTO: Tanah Leluhur (Ikat musuh 5 detik!)');
-    });
-    panel.querySelector('#lf-summon-mpus')?.addEventListener('click', () => {
-      engine.battle.summonSiMpus(`pecinta_kucing_${testIdx++}`);
-      addLog('GIFT SUMMON: Si Oyen turun ke pasar!');
-    });
-    panel.querySelector('#lf-mpus-cakar')?.addEventListener('click', () => {
-      if (!engine.battle.getSiMpus()) engine.battle.summonSiMpus();
-      engine.battle.castMpusCakarKilat(true);
-      addLog('SKILL SI OYEN: Cakar Kilat (Dash 3 musuh 180% ATK)');
-    });
-    panel.querySelector('#lf-mpus-meong')?.addEventListener('click', () => {
-      if (!engine.battle.getSiMpus()) engine.battle.summonSiMpus();
-      engine.battle.castMpusMeongPemikat(true);
-      addLog('SKILL SI OYEN: Meong Pemikat (AoE Stun 2,5s)');
-    });
-    panel.querySelector('#lf-mpus-semangat')?.addEventListener('click', () => {
-      if (!engine.battle.getSiMpus()) engine.battle.summonSiMpus();
-      engine.battle.castMpusSemangatOyen(true);
-      addLog('SKILL SI OYEN: Semangat Oyen (+55% Move & Attack Speed 10s)');
-    });
     panel.querySelector('#lf-skip-lobby')?.addEventListener('click', () => {
       if (engine.battle.intermissionTimer > 0) {
         engine.battle.startNextRoundNow();
         addLog(`LOBBY SKIP: Ronde ${engine.battle.wave} langsung dimulai!`);
       } else {
-        addLog('Belum masuk fase antrian antar-ronde.');
+        addLog('Pertarungan sudah berjalan.');
       }
     });
 
-    const crowdBtn = panel.querySelector<HTMLButtonElement>('#lf-crowd');
-    crowdBtn?.addEventListener('click', () => {
-      engine.battle.autoCrowd = !engine.battle.autoCrowd;
-      crowdBtn.textContent = `🤖 Auto-Crowd: ${engine.battle.autoCrowd ? 'ON' : 'OFF'}`;
+    const crowd = panel.querySelector<HTMLInputElement>('#lf-crowd')!;
+    crowd.checked = engine.battle.autoCrowd;
+    crowd.addEventListener('change', () => {
+      engine.battle.autoCrowd = crowd.checked;
     });
 
     panel.querySelector('#lf-reset')?.addEventListener('click', () => {
       engine.battle.reset();
-      addLog('Arena di-reset ke Ronde 1.');
+      addLog('Antrean ronde pertama dibuka kembali selama 5 menit.');
     });
   }
 

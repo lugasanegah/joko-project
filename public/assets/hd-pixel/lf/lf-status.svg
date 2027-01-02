@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="64" viewBox="0 0 48 16" shape-rendering="crispEdges">
+  <!-- Green recovery cross -->
+  <path fill="#084931" d="M5 1h6v4h4v6h-4v4H5v-4H1V5h4z"/>
+  <path fill="#1fbc54" d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4z"/>
+  <path fill="#64ff8c" d="M6 2h4v4h4v2h-4v4H6V8H2V6h4z"/>
+  <path fill="#eaffc9" d="M6 2h3v1H7v4H2V6h4z"/>
+  <!-- Amber blade -->
+  <g transform="translate(16)">
+    <path fill="#562517" d="M10 1h5v5l-5 5 1 1-2 2-3-2-3 4-3-3 4-4-2-2 2-2 2 1z"/>
+    <path fill="#ff9134" d="M11 2h3v3l-5 6-4-3z"/>
+    <path fill="#fffbc0" d="M11 2h3L7 9 6 8z"/>
+    <path fill="#ffce45" d="M3 7l1-1 6 6-1 1zM1 13l3-3 2 1-3 4z"/>
+    <path fill="#fff" d="M5 8h2v2H5z"/>
+  </g>
+  <!-- Double chevron -->
+  <g transform="translate(32)">
+    <path fill="#57311b" d="M1 6l7-6 7 6v10l-7-5-7 5z"/>
+    <path fill="#ffb334" d="M2 6l6-5 6 5v3L8 5 2 9zm0 6 6-5 6 5v2l-6-4-6 4z"/>
+    <path fill="#fff6a8" d="M2 6l6-5 6 5v1L8 3 2 7zm0 6 6-5 6 5v1L8 9l-6 4z"/>
+  </g>
+</svg>

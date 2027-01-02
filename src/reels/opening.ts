@@ -15,6 +15,7 @@ export function openingMotion(t: number) {
   };
 }
 type Motion = ReturnType<typeof openingMotion>;
+type OpeningTitle = ReelsEpisode | ((c: Pen, t: number, dive: number) => void);
 type Pen = CanvasRenderingContext2D;
 
 function gleam(c: Pen, x: number, y: number, radius: number) {
@@ -35,7 +36,7 @@ function wordmark() {
 }
 let logo: Path2D | undefined;
 
-function lettering(c: Pen, t: number) {
+function drawJokoLogo(c: Pen, t: number) {
   logo ??= wordmark();
   c.save();
   c.scale(14, 15);
@@ -102,6 +103,12 @@ function rice(c: Pen, side: number) {
   c.restore();
 }
 
+export function drawJokoCrest(c: Pen, t: number) {
+  drawJokoLogo(c, t);
+  rice(c, -1);
+  rice(c, 1);
+}
+
 function title(c: Pen, episode: ReelsEpisode, t: number, dive: number) {
   if (t <= 1.05 || t >= 3.97) return;
   const enter = ease((t - 1.05) / 0.48);
@@ -110,9 +117,7 @@ function title(c: Pen, episode: ReelsEpisode, t: number, dive: number) {
   const scale = 0.9 + 0.1 * enter + 0.025 * ease((t - 1.53) / 2);
   c.scale(scale, scale);
   c.globalAlpha = enter * (1 - ease((t - 3.47) / 0.5));
-  lettering(c, t);
-  rice(c, -1);
-  rice(c, 1);
+  drawJokoCrest(c, t);
   gleam(c, -303, -8, 30 * Math.sin(Math.PI * ease((t - 1.45) / 0.82)));
   gleam(c, 339, 222, 38 * Math.sin(Math.PI * ease((t - 2.46) / 0.98)));
   c.textAlign = 'center';
@@ -229,7 +234,7 @@ function birds(c: Pen, { t, dive }: Motion) {
   }
 }
 
-export function drawOpening(c: Pen, episode: ReelsEpisode, m: Motion, mountains: HTMLImageElement,
+export function drawOpening(c: Pen, heading: OpeningTitle, m: Motion, mountains: HTMLImageElement,
   village: HTMLImageElement, foreground: HTMLImageElement) {
   c.save();
   const { dive, t } = m;
@@ -246,7 +251,8 @@ export function drawOpening(c: Pen, episode: ReelsEpisode, m: Motion, mountains:
       c.drawImage(foreground, 950, 0, 394, 370, 124, 0, 1110, 1042);
       c.restore();
     }
-    title(c, episode, t, dive);
+    if (typeof heading === 'function') heading(c, t, dive);
+    else title(c, heading, t, dive);
     if (t < 0.55) {
       c.globalAlpha = 1 - ease(t / 0.55);
       c.fillStyle = '#080719';

@@ -1,7 +1,7 @@
 import type { Fighter, FighterRole, ItemKind } from './types';
 
 const sheet = (name: string) => 'lf/ready/' + name + '.png';
-export const fighters: Record<Exclude<FighterRole, 'karto'>, string> = {
+export const fighters: Record<FighterRole, string> = {
   joko: sheet('joko'),
   sura: sheet('sura'),
   laras: sheet('laras'),
@@ -9,12 +9,11 @@ export const fighters: Record<Exclude<FighterRole, 'karto'>, string> = {
   warga: sheet('warga-pria'),
   pedagang: sheet('pedagang-solo'),
   preman: sheet('preman'),
-  mpus: sheet('oyen'),
+  bandit: sheet('bandit'),
+  penjudi: sheet('penjudi'),
+  karto: sheet('karto'),
+  mpus: sheet('oyen-duel'),
 };
-export const kartoSprites = {
-  walk: 'reels/langkah-karto-v2.png',
-  action: 'reels/ep03-karto-malam.png',
-} as const;
 export const heights: Record<FighterRole, number> = {
   joko: 210,
   sura: 222,
@@ -23,24 +22,33 @@ export const heights: Record<FighterRole, number> = {
   warga: 185,
   pedagang: 182,
   preman: 193,
+  bandit: 190,
+  penjudi: 204,
   karto: 186,
   mpus: 92,
 };
 export const props = {
+  cover: 'cover-title.jpg',
+  mountains: 'layer-far-sky.jpg',
+  village: 'layer-mid-village.png',
+  foreground: 'layer-foreground.png',
   bg: 'lf/lf-bg-pasar-loop.png',
-  rice: sheet('gudang-beras'),
-  gate: sheet('gerbang-pasar'),
+  status: 'lf/lf-status.svg',
+  rice: sheet('gudang-beras-hp'),
+  gate: sheet('gerbang-pasar-hp'),
   joko: sheet('cutin-joko'),
   sura: sheet('cutin-sura'),
+  karto: sheet('cutin-karto'),
+  mpus: sheet('cutin-oyen'),
+  bandit: sheet('cutin-bandit'),
+  penjudi: sheet('cutin-penjudi'),
   items: sheet('items-sheet'),
 };
 export const effects = {
   hit: sheet('hit'),
   dust: sheet('dust'),
-  heal: sheet('aji-raga'),
   water: sheet('tirta-suci'),
   wave: sheet('hantaman-baja'),
-  shield: sheet('raga-abadi'),
   quake: sheet('murka-jagat'),
   slash: sheet('renggut-sukma'),
   aura: sheet('aura-joko'),
@@ -90,6 +98,22 @@ export function fighterFrame(f: Fighter): number {
   const kind = f.heldItem?.kind;
   const heavy = kind === 'batu' || kind === 'peti';
   const armed = kind && !heavy;
+  if (f.state === 'special' || f.state === 'casting') {
+    switch (f.summonSkill) {
+      case 'kartoDoa': return t > 0.35 ? 24 : 25;
+      case 'kartoTongkat': return t > 0.31 ? 26 : 27;
+      case 'kartoJerat': return t > 0.32 ? 28 : 29;
+      case 'banditTebasan': return t > 0.24 ? 24 : 25;
+      case 'banditGertak': return t > 0.28 ? 26 : 27;
+      case 'banditSerbu': return t > 0.28 ? 28 : 29;
+      case 'penjudiTaruhan': return t > 0.35 ? 24 : 25;
+      case 'penjudiDadu': return t > 0.28 ? 26 : 27;
+      case 'penjudiJerat': return t > 0.32 ? 28 : 29;
+      case 'mpusCakar': return 8 + Math.min(3, Math.max(0, Math.floor((0.48 - t) / 0.12)));
+      case 'mpusMeong': return t > 0.28 ? 12 : 13;
+      case 'mpusSemangat': return t > 0.28 ? 14 : 15;
+    }
+  }
   switch (f.state) {
     case 'ko':
     case 'downed':
@@ -119,7 +143,7 @@ export function fighterFrame(f: Fighter): number {
       return (f.renggutHitTimer ?? 0) < 0.07 ? Pose.windup : f.renggutHitsLeft === 1 ? Pose.hook : Pose.jab;
     case 'attack':
     case 'special':
-      if (!f.attackDidHit) return cat ? Pose.guard : armed || heavy ? Pose.overhead : Pose.windup;
+      if (!f.attackDidHit) return cat ? 8 : armed || heavy ? Pose.overhead : Pose.windup;
       if (t < 0.045) return armed ? Pose.grip : Pose.guard;
       if (armed) return Pose.swing;
       if (heavy) return Pose.release;
@@ -133,6 +157,7 @@ export function fighterFrame(f: Fighter): number {
 
 // Local coordinates in standing heights, with the origin between the feet.
 export function handPose(f: Fighter, frame: number) {
+  if (f.role === 'mpus' || frame >= 24) return;
   const kind = f.state === 'drinking' ? f.drinkKind : f.heldItem?.kind;
   if (!kind || ['ko', 'downed', 'knockdown', 'leap_slam', 'casting', 'renggut_sukma'].includes(f.state))
     return;
@@ -152,6 +177,7 @@ export function handPose(f: Fighter, frame: number) {
     return { kind, x: gripX, y: -0.32, angle: 1.56 + Math.max(0, 0.16 - f.stateTimer) * 1.7 };
   }
   if (tool) {
+    if (f.role === 'karto') return { kind, x: 0.2, y: -0.32, angle: 0.21 };
     const walking = frame === Pose.gripStep || frame === Pose.gripStride;
     return { kind, x: walking ? 0.255 : 0.215, y: -0.48, angle: 0.21 };
   }

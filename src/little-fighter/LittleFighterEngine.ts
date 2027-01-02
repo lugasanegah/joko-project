@@ -1,11 +1,50 @@
 import type { ChatEventPayload, GiftEventPayload, LikeEventPayload } from '../types';
-import { LittleFighterBattle } from './combat';
+import { drawJokoCrest, drawOpening, openingMotion } from '../reels/opening';
+import { LittleFighterBattle, OPENING_SEC } from './combat';
 import { LittleFighterAudio } from './sound';
-import { ARENA, HEAL_PULSE_SEC, TIRTA_DEPTH, TIRTA_RADIUS, type BaseObjective, type Fighter, type GroundItem, type ItemKind, type SkillWave, type ThrownProjectile } from './types';
+import {
+  ARENA, ARENA_TITLE, BASE_COLLAPSE_SEC, baseDamageStage, HEAL_PULSE_SEC, TIRTA_DEPTH, TIRTA_RADIUS,
+  type BaseObjective, type Fighter, type GroundItem, type ItemKind, type SkillWave, type ThrownProjectile,
+} from './types';
 
-import { effects, fighters, fighterFrame, handPose, heights, itemFrames, kartoSprites, Pose, props } from './animation';
+import { effects, fighters, fighterFrame, handPose, heights, itemFrames, Pose, props } from './animation';
 
 const MINIMAP = { x: 140, y: 150, w: 800, h: 40 } as const;
+
+function drawActTitle(c: CanvasRenderingContext2D, t: number, dive: number, cover = false) {
+  const enter = cover ? 1 : Math.min(1, Math.max(0, (t - 0.65) / 0.45));
+  if (!enter || (!cover && dive > 0.55)) return;
+  c.save();
+  c.globalAlpha = enter * Math.max(0, 1 - 2 * dive);
+  c.translate(540, cover ? 72 : 460 + 32 * (1 - enter) - dive * 1610);
+  const scale = cover ? 0.62 : 0.89 + 0.04 * enter;
+  c.scale(scale, scale);
+  drawJokoCrest(c, t % 8);
+  c.textAlign = 'center';
+  c.lineJoin = 'round';
+  c.strokeStyle = '#29132a';
+  const label = (text: string, y: number, font: string, color: string) => {
+    c.font = font;
+    c.lineWidth = 12;
+    c.strokeText(text, 0, y);
+    c.fillStyle = color;
+    c.fillText(text, 0, y);
+  };
+  label('SI PETANI SOLO', 377, '900 83px Arial, sans-serif', '#fff5d5');
+  if (!cover) c.globalAlpha *= Math.min(1, Math.max(0, (t - 1.1) / 0.45));
+  label(ARENA_TITLE.act, 481, 'bold 52px monospace', '#ffdb80');
+  for (const side of [-1, 1]) {
+    c.fillRect(side * 252 - 121, 460, 242, 4);
+    c.save();
+    c.translate(side * 385, 462);
+    c.rotate(Math.PI / 4);
+    c.fillRect(-6, -6, 12, 12);
+    c.restore();
+  }
+  label(ARENA_TITLE.title, 577, '900 72px Georgia, serif', '#fff2cb');
+  label(ARENA_TITLE.translation, 652, 'italic bold 54px Georgia, serif', '#ffe1aa');
+  c.restore();
+}
 
 export class LittleFighterEngine {
   readonly battle: LittleFighterBattle;
@@ -16,9 +55,10 @@ export class LittleFighterEngine {
   private rafId = 0;
   private lastTime = 0;
   private draggingMinimap = false;
+  private readonly labels: { fighter: Fighter; top: number }[] = [];
 
-  constructor(canvas: HTMLCanvasElement, mpusMode: 'support' | 'gift' = 'support') {
-    this.battle = new LittleFighterBattle(mpusMode);
+  constructor(canvas: HTMLCanvasElement) {
+    this.battle = new LittleFighterBattle('lobby');
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D unavailable');
@@ -27,7 +67,6 @@ export class LittleFighterEngine {
     for (const file of [
       ...Object.values(props),
       ...Object.values(fighters),
-      ...Object.values(kartoSprites),
       ...Object.values(effects),
     ]) {
       const img = new Image();
@@ -55,6 +94,7 @@ export class LittleFighterEngine {
 
   private inMinimap(x: number, y: number): boolean {
     return (
+      !this.battle.intermissionTimer &&
       x >= MINIMAP.x - 16 &&
       x <= MINIMAP.x + MINIMAP.w + 16 &&
       y >= MINIMAP.y - 16 &&
@@ -121,7 +161,7 @@ export class LittleFighterEngine {
       this.rafId = requestAnimationFrame(tick);
     };
     const tick = (now: number) => {
-      const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+      const dt = Math.max(0, (now - this.lastTime) / 1000);
       this.lastTime = now;
       this.battle.step(dt);
       this.audio.setDucked(Boolean(this.battle.activeCutin));
@@ -148,16 +188,25 @@ export class LittleFighterEngine {
   }
 
   onGift(payload: GiftEventPayload): void {
-    this.battle.onGift(
-      payload.user.uniqueId || payload.user.nickname,
-      payload.giftName,
-      payload.totalDiamonds,
-    );
+    this.battle.onGift({
+      username: payload.user.uniqueId || payload.user.nickname,
+      giftName: payload.giftName,
+      totalDiamonds: payload.totalDiamonds,
+      diamondCount: payload.diamondCount,
+      repeatCount: payload.repeatCount,
+      giftType: payload.giftType,
+      repeatEnd: payload.repeatEnd,
+      eventId: payload.eventId,
+    });
   }
 
   private render(): void {
     const c = this.ctx;
     const b = this.battle;
+    if (b.intermissionTimer > 0) {
+      this.drawLobby();
+      return;
+    }
     const camX = Math.round(b.cameraX);
 
     c.save();
@@ -175,7 +224,7 @@ export class LittleFighterEngine {
     c.save();
     c.translate(-camX, 0);
 
-    // 2. Left Base (Tumpukan Beras) & Right Base (Gerbang Pasar Solo)
+    // 2. Gudang Beras and Gerbang Pasar
     this.drawBase(b.riceBase);
     this.drawBase(b.gateBase);
 
@@ -192,6 +241,7 @@ export class LittleFighterEngine {
     }
 
     // 3. Z-sorted 2.5D fighters across the wide Solo street
+    this.labels.length = 0;
     const sorted = [...b.fighters].sort((a, d) => a.z - d.z);
     for (const f of sorted) {
       if (f.x < camX - 240 || f.x > camX + 1320) continue;
@@ -213,14 +263,75 @@ export class LittleFighterEngine {
       c.globalAlpha = s.ring && !s.effect ? alpha : Math.min(1, alpha * 2.8);
       const index = Math.min(3, Math.floor((1 - alpha) * 4));
       const size = s.maxRadius * 2;
-      if (s.effect === 'dust') {
+      if (s.effect === 'blessing') {
+        // One outward pulse from the cast point, even if the caster is at full HP.
+        for (let i = 0; i < 8; i++) {
+          const angle = i * Math.PI / 4;
+          const radius = s.radius * (i % 2 ? 0.82 : 1);
+          this.drawStatus('heal', s.x + Math.cos(angle) * radius,
+            s.y - 20 - 50 * (1 - alpha) + Math.sin(angle) * radius * 0.32, 16, 1 - alpha);
+        }
+      } else if (s.effect === 'dust') {
         this.drawEffect('dust', index, s.x, s.y - 12, size, size * 0.62);
       } else if (s.effect === 'quake') {
         this.drawEffect('quake', index, s.x, s.y, size, size * 0.60);
-      } else if (s.effect === 'heal') {
-        this.drawEffect('heal', index, s.x, s.y - 35, 275, 275);
       } else if (s.effect === 'slash') {
         this.drawEffect('slash', index, s.x, s.y, size, size, s.facing);
+      } else if (s.effect === 'dice') {
+        // Tumbling crimson-gold pixel dice bursting outward for Penjudi's Dadu Kematian!
+        const p = 1 - alpha;
+        c.strokeStyle = '#ffda82';
+        c.lineWidth = 6;
+        c.beginPath();
+        c.ellipse(s.x, s.y + 15, s.radius, s.radius * 0.42, 0, 0, Math.PI * 2);
+        c.stroke();
+        for (let i = 0; i < 6; i++) {
+          const angle = i * (Math.PI / 3) + p * 0.8;
+          const dist = s.radius * (0.35 + 0.65 * p);
+          const dx = s.x + Math.cos(angle) * dist;
+          const dy = s.y - 30 - Math.sin(p * Math.PI) * 95 + Math.sin(angle) * dist * 0.35;
+          c.save();
+          c.translate(dx, dy);
+          c.rotate(p * 10 + i * 1.1);
+          c.fillStyle = '#1b1429';
+          c.fillRect(-16, -16, 32, 32);
+          c.fillStyle = i % 2 === 0 ? '#d92638' : '#fff5e0';
+          c.fillRect(-13, -13, 26, 26);
+          c.strokeStyle = '#ffda82';
+          c.lineWidth = 2;
+          c.strokeRect(-13, -13, 26, 26);
+          c.fillStyle = i % 2 === 0 ? '#ffda82' : '#d92638';
+          for (const [px, py] of [[-6, -6], [6, -6], [0, 0], [-6, 6], [6, 6]]) {
+            c.fillRect(px - 2, py - 2, 4, 4);
+          }
+          c.restore();
+        }
+      } else if (s.effect === 'chain') {
+        // Expanding crimson-gold chain ring for Penjudi's Jerat Hutang!
+        c.strokeStyle = '#1b1429';
+        c.lineWidth = 12;
+        c.beginPath();
+        c.ellipse(s.x, s.y, s.radius, s.radius * 0.42, 0, 0, Math.PI * 2);
+        c.stroke();
+        c.strokeStyle = '#c81d25';
+        c.lineWidth = 6;
+        c.setLineDash([18, 10]);
+        c.beginPath();
+        c.ellipse(s.x, s.y, s.radius, s.radius * 0.42, 0, 0, Math.PI * 2);
+        c.stroke();
+        c.strokeStyle = '#ffda82';
+        c.lineWidth = 2;
+        c.stroke();
+        c.setLineDash([]);
+      } else if (s.effect === 'roar') {
+        // Double crimson sonic shockwave for Bandit's Gertak Pasar!
+        for (const mult of [1, 0.72]) {
+          c.strokeStyle = mult === 1 ? '#ff4242' : '#ffae42';
+          c.lineWidth = mult === 1 ? 8 : 5;
+          c.beginPath();
+          c.ellipse(s.x, s.y, s.radius * mult, s.radius * mult * 0.44, 0, 0, Math.PI * 2);
+          c.stroke();
+        }
       } else if (s.ring) {
         c.strokeStyle = s.color;
         c.lineWidth = 8;
@@ -247,6 +358,7 @@ export class LittleFighterEngine {
       c.restore();
     }
 
+    this.drawSpeech(camX);
     c.restore(); // end world-space
 
     // Top HUD vignette + bottom comment safe-zone fade
@@ -266,126 +378,218 @@ export class LittleFighterEngine {
 
     c.restore();
 
-    // 6. Screen-space HUD: Base HP bars, Tug-of-War Minimap, Skill Cut-In Mini Cutscene, Intermission Queue, Bottom Panel
+    // 6. Screen-space HUD: Base HP bars, Tug-of-War Minimap, Skill Cut-In Mini Cutscene, Bottom Panel
     this.drawHud();
     this.drawSkillCutin();
-    this.drawIntermissionOverlay();
     this.drawBottomPanel();
   }
 
-  /** 2-minute post-round lobby overlay showing winner, live countdown, and queued viewers for Joko vs Preman */
-  private drawIntermissionOverlay(): void {
-    const b = this.battle;
-    if (b.intermissionTimer <= 0) return;
-
+  // Paint once above the whole crowd so another fighter can't hide the dialogue.
+  private drawSpeech(camX: number): void {
+    const speech = this.battle.speech;
+    if (!speech) return;
+    const speaker = speech.speaker;
+    const anchor = this.labels.find(label => label.fighter === speaker);
+    if (!anchor) return;
     const c = this.ctx;
-    const secs = Math.ceil(b.intermissionTimer);
-    const mm = String(Math.floor(secs / 60)).padStart(2, '0');
-    const ss = String(secs % 60).padStart(2, '0');
-    const jokoQueue = b.nextRoundQueue.filter(q => q.team === 'joko');
-    const suraQueue = b.nextRoundQueue.filter(q => q.team === 'sura');
-
     c.save();
-    // Dim arena behind lobby card
-    c.fillStyle = 'rgba(12, 8, 22, 0.72)';
-    c.fillRect(0, 225, 1080, 1110);
-
-    // Main Lobby Card
-    const x = 64;
-    const y = 320;
-    const w = 952;
-    const h = 760;
-    c.fillStyle = 'rgba(22, 16, 38, 0.96)';
-    c.strokeStyle = '#ffda82';
-    c.lineWidth = 5;
-    c.beginPath();
-    c.roundRect(x, y, w, h, 24);
-    c.fill();
-    c.stroke();
-
+    c.globalAlpha = Math.min(1, speech.remaining / 0.2);
+    c.font = 'bold 29px Arial, sans-serif';
     c.textAlign = 'center';
-    // Winner headline
-    c.font = '900 32px Arial, sans-serif';
-    c.fillStyle = b.lastRoundWinner === 'joko' ? '#4de68d' : '#ff6b6b';
-    const winTitle =
-      b.lastRoundWinner === 'joko'
-        ? `🏆 KUBU JOKO MENANG RONDE ${b.wave}!`
-        : `💀 GENG BANG SURA MENANG RONDE ${b.wave}!`;
-    c.fillText(winTitle, 540, y + 66, w - 60);
-
-    // Next Round Title + Big 02:00 Countdown
-    c.font = '800 24px Arial, sans-serif';
-    c.fillStyle = '#fff8e5';
-    c.fillText(`ANTRIAN RONDE ${b.wave + 1} DIMULAI DALAM`, 540, y + 116);
-
-    c.font = '900 84px Arial, sans-serif';
-    c.strokeStyle = '#120b1c';
-    c.lineWidth = 10;
-    c.strokeText(`${mm}:${ss}`, 540, y + 204);
-    c.fillStyle = '#ffda82';
-    c.fillText(`${mm}:${ss}`, 540, y + 204);
-
-    // Clear TikTok CTA pill
-    c.fillStyle = 'rgba(255, 218, 130, 0.14)';
-    c.strokeStyle = '#ffda8288';
-    c.lineWidth = 2;
-    c.beginPath();
-    c.roundRect(x + 48, y + 230, w - 96, 54, 14);
-    c.fill();
-    c.stroke();
-    c.font = '900 26px Arial, sans-serif';
-    c.fillStyle = '#fff8e5';
-    c.fillText('KETIK "JOKO" ATAU "PREMAN" UNTUK IKUT RONDE BERIKUTNYA!', 540, y + 266, w - 120);
-
-    // Two side-by-side Queue Columns: Kubu Joko (Left) vs Kubu Preman (Right)
-    const colY = y + 312;
-    const colW = 416;
-    const colH = 408;
-    const leftX = x + 44;
-    const rightX = x + w - colW - 44;
-
-    const drawQueueCol = (cx: number, title: string, accent: string, list: typeof jokoQueue) => {
-      c.save();
-      c.fillStyle = 'rgba(12, 9, 24, 0.85)';
-      c.strokeStyle = accent;
-      c.lineWidth = 3;
-      c.beginPath();
-      c.roundRect(cx, colY, colW, colH, 16);
-      c.fill();
-      c.stroke();
-
-      c.textAlign = 'center';
-      c.font = '900 26px Arial, sans-serif';
-      c.fillStyle = accent;
-      c.fillText(`${title} (${list.length})`, cx + colW / 2, colY + 42, colW - 24);
-
-      c.textAlign = 'left';
-      c.font = '700 23px Arial, sans-serif';
-      if (list.length === 0) {
-        c.textAlign = 'center';
-        c.fillStyle = 'rgba(255, 248, 229, 0.45)';
-        c.fillText('Belum ada antrian...', cx + colW / 2, colY + 115);
-      } else {
-        list.slice(0, 9).forEach((q, idx) => {
-          c.fillStyle = q.elite ? '#ffda82' : '#fff8e5';
-          const prefix = q.elite ? '🌟 ' : '• ';
-          c.fillText(`${prefix}${q.name}`, cx + 22, colY + 86 + idx * 34, colW - 44);
-        });
-        if (list.length > 9) {
-          c.fillStyle = accent;
-          c.fillText(`+ ${list.length - 9} lainnya...`, cx + 22, colY + 86 + 9 * 34);
-        }
+    const width = Math.ceil(c.measureText(speech.text).width) + 38;
+    const x = Math.max(camX + width / 2 + 18, Math.min(camX + 1062 - width / 2, speaker.x));
+    let y = anchor.top - 23;
+    for (const label of this.labels) {
+      if (Math.abs(label.fighter.x - x) < width / 2 + 100) y = Math.min(y, label.top - 23);
+    }
+    // Keep the short-lived hit and lifesteal readouts below the speech bubble.
+    for (const text of this.battle.texts) {
+      if (Math.abs(text.x - x) < width / 2 + 140 && text.y > y - 110) {
+        y = Math.min(y, text.y - 50);
       }
-      c.restore();
-    };
-
-    drawQueueCol(leftX, '🌾 KUBU JOKO', '#4de68d', jokoQueue);
-    drawQueueCol(rightX, '💀 KUBU PREMAN', '#ff6b6b', suraQueue);
-
+    }
+    c.fillStyle = speaker.team === 'joko' ? '#164136' : '#602234';
+    c.beginPath();
+    c.roundRect(x - width / 2 - 4, y - 85, width + 8, 90, 16);
+    c.fill();
+    c.fillStyle = '#fff7dc';
+    c.beginPath();
+    c.roundRect(x - width / 2, y - 51, width, 51, 12);
+    c.fill();
+    c.beginPath();
+    const tip = Math.max(x - width / 2 + 24, Math.min(x + width / 2 - 24, speaker.x));
+    c.moveTo(tip - 12, y - 2);
+    c.lineTo(tip, y + 16);
+    c.lineTo(tip + 12, y - 2);
+    c.fill();
+    c.fillStyle = '#21182d';
+    c.fillText(speech.text, x, y - 15);
+    c.font = 'bold 21px Arial, sans-serif';
+    c.fillStyle = '#fff7dc';
+    c.fillText(speaker.name, x, y - 60, width - 15);
     c.restore();
   }
 
-  /** Dramatic anime-style corner mini cutscene (left for Joko, right for Bang Sura) with portrait & battle dialogue */
+  private drawLobby(): void {
+    const c = this.ctx;
+    const b = this.battle;
+    c.save();
+    c.fillStyle = '#110d20';
+    c.fillRect(0, 0, 1080, 1920);
+    c.textAlign = 'center';
+    if (b.wave === 0) {
+      this.drawLobbyOpening(OPENING_SEC - b.intermissionTimer);
+    } else {
+      this.drawScrollingBackground(Math.round(b.cameraX));
+      c.fillStyle = '#10091ec7';
+      c.fillRect(0, 0, 1080, 1460);
+      this.drawRoundResults();
+    }
+
+    const fade = c.createLinearGradient(0, 860, 0, 1290);
+    fade.addColorStop(0, '#110d2000');
+    fade.addColorStop(0.55, '#110d20ef');
+    fade.addColorStop(1, '#110d20');
+    c.fillStyle = fade;
+    c.fillRect(0, 860, 1080, 1060);
+    if (b.wave === 0) {
+      c.save();
+      c.globalAlpha = Math.max(0, Math.min(1, (OPENING_SEC - b.intermissionTimer - 1.5) * 3));
+      c.font = '900 54px Arial, sans-serif';
+      c.strokeStyle = '#201025';
+      c.lineWidth = 12;
+      c.lineJoin = 'round';
+      c.strokeText(ARENA_TITLE.duel, 540, 958);
+      c.fillStyle = '#ffda82';
+      c.fillText(ARENA_TITLE.duel, 540, 958);
+      c.restore();
+    }
+    const seconds = Math.ceil(b.intermissionTimer);
+    const clock = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
+    c.font = 'bold 35px monospace';
+    c.fillStyle = '#fff3cf';
+    c.fillText('RONDE ' + (b.wave + 1) + ' DIMULAI DALAM', 540, 1050);
+    c.fillStyle = seconds <= 10 ? '#ff9d72' : '#ffda82';
+    c.font = '900 146px Arial, sans-serif';
+    c.fillText(clock, 540, 1188);
+    for (const x of [100, 802]) c.fillRect(x, 1132, 178, 4);
+    c.font = 'bold 37px Arial, sans-serif';
+    c.fillStyle = '#fff7e5';
+    c.fillText('Ketik JOKO atau PREMAN untuk ikut bertarung', 540, 1266, 950);
+
+    for (const team of ['joko', 'sura'] as const) {
+      const queue = b.nextRoundQueue.filter(q => q.team === team);
+      const x = team === 'joko' ? 62 : 556;
+      const color = team === 'joko' ? '#6de9b1' : '#ff9384';
+      c.fillStyle = '#231c34';
+      c.fillRect(x, 1320, 462, 407);
+      c.fillStyle = color;
+      c.fillRect(x, 1320, 462, 6);
+      c.font = '900 37px Arial, sans-serif';
+      c.fillText((team === 'joko' ? 'JOKO' : 'PREMAN') + '  ·  ' + queue.length, x + 231, 1386, 425);
+      c.font = 'bold 32px Arial, sans-serif';
+      if (!queue.length) {
+        c.fillStyle = '#c0b7d1';
+        c.fillText('Antrean masih kosong', x + 231, 1548);
+      }
+      queue.slice(0, 5).forEach((q, i) => {
+        c.fillStyle = q.elite ? '#ffda82' : '#fff8ef';
+        c.fillText((q.elite ? '★ ' : '') + q.name, x + 231, 1448 + i * 51, 411);
+      });
+      if (queue.length > 5) {
+        c.fillStyle = color;
+        c.font = 'bold 28px Arial, sans-serif';
+        c.fillText('+' + (queue.length - 5) + ' lainnya', x + 231, 1701);
+      }
+    }
+    c.font = 'bold 26px Arial, sans-serif';
+    c.fillStyle = '#ffda82';
+    c.fillText('Ketik JOKO / PREMAN • 🌹 Pasukan • ❤️ Markas • 🍩 30 Oyen/Bandit • 60 Karto/Penjudi', 540, 1791, 1000);
+    c.restore();
+  }
+
+  private drawLobbyOpening(t: number): void {
+    const c = this.ctx;
+    const m = openingMotion(t);
+    c.save();
+    if (m.landed) {
+      const zoom = 1.02 + 0.018 * Math.sin(t * 0.23) + m.settle * 0.05;
+      c.save();
+      c.translate(540, 612);
+      c.scale(zoom, zoom);
+      c.drawImage(this.images[props.cover], -540, -774, 1080, 1440);
+      c.restore();
+      const shade = c.createLinearGradient(0, 0, 0, 580);
+      shade.addColorStop(0, '#170b2bd9');
+      shade.addColorStop(0.74, '#170b2b7d');
+      shade.addColorStop(1, '#170b2b00');
+      c.fillStyle = shade;
+      c.fillRect(0, 0, 1080, 580);
+      for (let i = 0; i < 26; i++) {
+        c.fillStyle = i % 2 ? '#fff6bbcc' : '#ffda8288';
+        c.fillRect((i * 173 + 35 * Math.sin(t + i)) % 1080, 1050 - (i * 77 + t * 24) % 1050, 6, 6);
+      }
+      drawActTitle(c, t, 0, true);
+    }
+    if (!m.landed || m.flash > 0) {
+      c.translate(0, -285);
+      drawOpening(c, drawActTitle, m, this.images[props.mountains], this.images[props.village], this.images[props.foreground]);
+    }
+    c.restore();
+  }
+
+  private drawRoundResults(): void {
+    const c = this.ctx;
+    const b = this.battle;
+    const jokoWon = b.lastRoundWinner === 'joko';
+    c.fillStyle = '#ffda82';
+    c.font = 'bold 40px monospace';
+    c.fillText('HASIL RONDE ' + b.wave, 540, 146);
+    c.fillStyle = jokoWon ? '#6de9b1' : '#ff9384';
+    c.font = '900 76px Arial, sans-serif';
+    c.fillText(jokoWon ? 'KUBU JOKO MENANG!' : 'PREMAN MENANG!', 540, 248, 963);
+    c.fillStyle = '#1b122bf5';
+    c.fillRect(60, 310, 960, 606);
+    c.fillStyle = '#ffda82';
+    c.fillRect(60, 310, 960, 6);
+    c.font = '900 45px Arial, sans-serif';
+    c.fillText('TOP 5 DAMAGE PENONTON', 540, 396);
+    if (!b.lastRoundDamage.length) {
+      c.fillStyle = '#ebdfef';
+      c.font = 'bold 36px Arial, sans-serif';
+      c.fillText('Belum ada penonton yang menghasilkan damage.', 540, 648, 860);
+    }
+    b.lastRoundDamage.forEach((entry, i) => {
+      const y = 493 + i * 90;
+      c.fillStyle = i === 0 ? '#493047' : i % 2 ? '#281d39' : '#211830';
+      c.fillRect(83, y - 55, 914, 79);
+      c.textAlign = 'left';
+      c.fillStyle = i === 0 ? '#ffda82' : '#c4b5d4';
+      c.font = 'bold 39px monospace';
+      c.fillText('#' + (i + 1), 111, y);
+      c.fillStyle = entry.team === 'joko' ? '#6de9b1' : '#ff9384';
+      c.font = 'bold 43px Arial, sans-serif';
+      c.fillText(entry.name, 206, y, 524);
+      c.textAlign = 'right';
+      c.fillStyle = i === 0 ? '#ffda82' : '#fff6db';
+      c.font = 'bold 44px monospace';
+      c.fillText(Math.round(entry.damage).toLocaleString('id-ID'), 963, y, 207);
+    });
+    if (b.lastRoundSultans.length > 0) {
+      c.textAlign = 'center';
+      c.font = '900 28px Arial, sans-serif';
+      c.fillStyle = '#ffe380';
+      c.fillText(
+        '👑 SULTAN RONDE INI: ' + b.lastRoundSultans.map(s => `${s.name} (${s.coins})`).join('  •  '),
+        540,
+        960,
+        960,
+      );
+    }
+    c.textAlign = 'center';
+  }
+
+  /** Dramatic anime-style corner mini cutscene (left for Joko, right for Sura) with portrait & battle dialogue */
   private drawSkillCutin(): void {
     const cutin = this.battle.activeCutin;
     if (!cutin) return;
@@ -452,14 +656,13 @@ export class LittleFighterEngine {
     }
     c.globalAlpha = 1;
 
-    // Close-up character portrait inside the cut-in corner (Joko, Bang Sura, Mbah Karto, or Si Mpus!)
-    const isKartoCutin = cutin.portraitRole === 'karto';
-    const isMpusCutin = cutin.portraitRole === 'mpus';
-    const spriteFile = isKartoCutin
-      ? kartoSprites.action
-      : isMpusCutin
-        ? fighters.mpus
-        : props[cutin.team];
+    // Close-up character portrait inside the cut-in corner (Joko, Sura, Mbah Karto, Si Oyen, Bandit, or Penjudi!)
+    const isGridCutin =
+      cutin.portraitRole === 'karto' ||
+      cutin.portraitRole === 'mpus' ||
+      cutin.portraitRole === 'bandit' ||
+      cutin.portraitRole === 'penjudi';
+    const spriteFile = props[cutin.portraitRole ?? cutin.team];
     const portraitImg = this.images[spriteFile];
     const portraitBoxX = isLeft ? cardX + 18 : cardX + cardW - 210;
     const portraitBoxW = 192;
@@ -482,15 +685,10 @@ export class LittleFighterEngine {
     c.restore();
 
     if (portraitImg?.complete && portraitImg.naturalWidth > 0) {
-      if (isKartoCutin) {
-        const cw = portraitImg.naturalWidth / 4;
-        const ch = portraitImg.naturalHeight / 2;
-        const drawH = 225;
-        const drawW = (drawH * cw) / ch;
-        c.drawImage(portraitImg, 2 * cw, 0, cw, ch, portraitBoxX + portraitBoxW / 2 - drawW / 2, cardY + cardH - drawH + 14, drawW, drawH);
-      } else if (isMpusCutin) {
-        // Draw Si Mpus's fierce attack pose (frame 4 = col 0, row 1 of 4x2 256px oyen atlas)
-        c.drawImage(portraitImg, 0, 256, 256, 256, portraitBoxX + 4, cardY + cardH - 196, 184, 184);
+      if (isGridCutin) {
+        const frame = cutin.portraitFrame;
+        c.drawImage(portraitImg, (frame % 2) * 256, Math.floor(frame / 2) * 256,
+          256, 256, portraitBoxX - 6, cardY + cardH - 208, 208, 208);
       } else {
         c.drawImage(portraitImg, portraitBoxX - 8, cardY + cardH - 207, 208, 208);
       }
@@ -592,18 +790,63 @@ export class LittleFighterEngine {
     const rice = base.team === 'joko';
     const img = this.images[rice ? props.rice : props.gate];
     const y = base.z + 30;
+    const stage = baseDamageStage(base);
+    const progress = 1 - base.collapseTimer / BASE_COLLAPSE_SEC;
     c.save();
     c.fillStyle = 'rgba(20,12,30,0.44)';
     c.beginPath();
     c.ellipse(base.x, y, 157, 24, 0, 0, Math.PI * 2);
     c.fill();
     if (img.naturalWidth) {
-      if (base.hitFlash > 0) c.filter = 'brightness(1.7)';
-      else if (base.hp < base.maxHp * 0.35) c.filter = 'brightness(.72) sepia(.45)';
-      c.drawImage(img, base.x - 185, y - 367, 370, 370);
+      const cell = img.naturalWidth / 2;
+      // Keep both footings fixed as the roof jolts down and settles.
+      const drop = progress < 0.35 ? (10 + stage * 5) * Math.sin(Math.PI * progress / 0.35) : 0;
+      if (base.hitFlash > 0) c.filter = 'brightness(' + (1 + base.hitFlash * 2.8) + ')';
+      c.drawImage(img, stage % 2 * cell, Math.floor(stage / 2) * cell, cell, cell,
+        base.x - 177, y - 350 + drop, 354, 354 - drop);
     }
     c.restore();
+    if (base.collapseTimer > 0) this.drawBaseCollapse(base.x, y, rice ? -1 : 1, stage, progress);
     this.drawBaseHealthBar(base, rice ? '#4de68d' : '#ff5252');
+  }
+
+  private drawBaseCollapse(x: number, floor: number, side: number, stage: number, t: number): void {
+    const c = this.ctx;
+    const roofX = x + side * (stage === 1 ? 95 : 60);
+    // Only the granary loses its entire upper roof on the final stage.
+    const roofY = floor - (side === -1 && stage === 3 ? 138 : 215);
+    if (t < 0.32) this.drawEffect('hit', Math.floor(t * 12), roofX, roofY, 150, 150, side);
+
+    // Fixed trajectories keep shards stable between frames and leave combat RNG untouched.
+    for (let i = 0; i < 5 + stage * 3; i++) {
+      const p = (t - (i % 4) * 0.035) / (0.54 + (i % 3) * 0.09);
+      if (p < 0 || p >= 1) continue;
+      const dx = side * ((i * 71) % 273 - 140);
+      const lift = 55 + (i * 37) % 105;
+      const wood = i % 3 === 0;
+      const w = wood ? 27 : 15;
+      c.save();
+      c.translate(roofX + dx * p, roofY + (floor - roofY) * p * p - lift * p * (1 - p) * 3);
+      c.rotate(i + p * (i % 2 ? 7 : -9));
+      c.globalAlpha = Math.min(1, (1 - p) * 6);
+      c.fillStyle = '#401c21';
+      c.fillRect(-w / 2, -6, w, 12);
+      c.fillStyle = wood ? '#b9773b' : '#cb4521';
+      c.fillRect(2 - w / 2, -4, w - 4, 8);
+      c.fillStyle = '#ffb85b';
+      c.fillRect(2 - w / 2, -4, w - 6, 3);
+      c.restore();
+    }
+    if (t > 0.35) {
+      const dust = (t - 0.35) / 0.65;
+      c.save();
+      c.globalAlpha = Math.min(0.85, (1 - dust) * 3);
+      for (const dir of [-1, 1]) {
+        this.drawEffect('dust', Math.min(3, Math.floor(dust * 4)), x + dir * (68 + dust * 50),
+          floor - 20, 160 + stage * 24, 110, dir);
+      }
+      c.restore();
+    }
   }
 
   private drawBaseHealthBar(base: BaseObjective, color: string): void {
@@ -644,17 +887,17 @@ export class LittleFighterEngine {
     const c = this.ctx;
     const frame = fighterFrame(f);
     const isKarto = f.role === 'karto';
-    const img = isKarto
-      ? this.images[f.state === 'walk' ? kartoSprites.walk : kartoSprites.action]
-      : this.images[fighters[f.role as Exclude<typeof f.role, 'karto'>]];
+    const isPenjudi = f.role === 'penjudi';
+    const img = this.images[fighters[f.role]];
     if (!img?.naturalWidth) return;
 
-    const isSultan = f.sultanTimer > 0;
+    const recognition = f.isViewer ? this.battle.getAccountRecognition(f.ownerId) : undefined;
+    const isSultan = f.sultanTimer > 0 || recognition === 'sultan';
     const isTopDonor = Boolean(f.ownerId && f.ownerId === this.battle.getTopDonorId());
-    const scale = isSultan ? 1.36 : f.isElite && !isKarto ? 1.14 : 1;
+    const scale = f.sultanTimer > 0 ? 1.36 : f.isElite && !isKarto && !isPenjudi ? 1.14 : 1;
     const drawH = heights[f.role] * scale;
     const drawW = drawH * 0.79;
-    const size = drawH * 256 / (f.role === 'mpus' ? 250 : 216);
+    const size = drawH * 256 / (f.role === 'mpus' ? 204 : 216);
     const sx = (frame % 4) * 256;
     const sy = Math.floor(frame / 4) * 256;
     c.save();
@@ -667,7 +910,28 @@ export class LittleFighterEngine {
 
     const isRagaAbadi = f.ragaAbadiTimer > 0;
     const isRenggut = f.state === 'renggut_sukma';
-    if (isSultan || isRagaAbadi || isRenggut || f.state === 'drinking' || f.state === 'casting' || f.isElite || f.isBoss) {
+    const oyenBuff = (f.role === 'mpus' || f.role === 'bandit') && f.oyenFrenzyTimer > 0 && f.state !== 'ko' && f.state !== 'downed';
+    if (oyenBuff) {
+      // Soft glowing haste aura follows Oyen (orange) or Bandit (crimson-orange) while active.
+      c.save();
+      c.translate(f.x, f.z - 8);
+      c.scale(1, 0.48);
+      const radius = drawH * (f.role === 'mpus' ? 1.55 : 0.92) * (1 + 0.06 * Math.sin(f.animTime * 5));
+      const glow = c.createRadialGradient(0, 0, 0, 0, 0, radius);
+      if (f.role === 'bandit') {
+        glow.addColorStop(0, 'rgba(255, 82, 62, 0.65)');
+        glow.addColorStop(0.55, 'rgba(220, 32, 32, 0.36)');
+        glow.addColorStop(1, 'rgba(220, 32, 32, 0)');
+      } else {
+        glow.addColorStop(0, 'rgba(255, 174, 55, 0.66)');
+        glow.addColorStop(0.55, 'rgba(255, 110, 10, 0.38)');
+        glow.addColorStop(1, 'rgba(255, 110, 10, 0)');
+      }
+      c.fillStyle = glow;
+      c.globalAlpha *= Math.min(1, f.oyenFrenzyTimer * 3);
+      c.fillRect(-radius, -radius, radius * 2, radius * 2);
+      c.restore();
+    } else if (isSultan || isRagaAbadi || isRenggut || f.state === 'drinking' || f.state === 'casting' || f.isElite || f.isBoss) {
       c.strokeStyle = isRenggut
         ? '#ff2e63'
         : isRagaAbadi
@@ -681,58 +945,42 @@ export class LittleFighterEngine {
                 : f.team === 'joko'
                   ? '#58e1ff'
                   : '#ff5e5e';
-      c.lineWidth = isSultan || isRagaAbadi || isRenggut ? 8 : f.state === 'drinking' || f.state === 'casting' ? 6 : f.isElite ? 5 : 4;
+      c.lineWidth = isRagaAbadi ? 3 : isSultan || isRenggut ? 8 : f.state === 'drinking' || f.state === 'casting' ? 6 : f.isElite ? 5 : 4;
       c.beginPath();
       c.ellipse(f.x, f.z - 4, drawW * (isSultan || isRagaAbadi || isRenggut ? 0.44 : 0.34), isSultan || isRagaAbadi || isRenggut ? 20 : 15, 0, 0, Math.PI * 2);
       c.stroke();
     }
 
-    const drawY = f.z - f.y;
+    const hop = f.state === 'special' && f.summonSkill === 'mpusCakar'
+      ? 26 * Math.sin(Math.PI * Math.min(1, f.stateTimer / 0.48)) : 0;
+    const drawY = f.z - f.y - hop;
     // Draw auras behind silhouettes. Projectiles and contacts remain independent of body frames.
     if (f.state !== 'downed' && f.state !== 'ko') {
-      const aura = isSultan ? 'gold' : isRagaAbadi ? 'shield'
-        : f.state === 'special' || f.state === 'casting' || isRenggut || f.state === 'leap_slam'
-          ? f.team === 'joko' ? 'aura' : 'shield' : undefined;
+      const aura = isSultan ? 'gold'
+        : f.team === 'joko' && !oyenBuff && f.summonSkill !== 'kartoDoa' && f.summonSkill !== 'mpusSemangat'
+          && (f.state === 'special' || f.state === 'casting') ? 'aura' : undefined;
       if (aura) this.drawEffect(aura, Math.floor(f.animTime * 10) % 4,
         f.x, drawY - drawH * 0.51, drawH * 1.34, drawH * 1.35);
     }
     c.save();
     c.translate(Math.round(f.x), Math.round(drawY));
     c.scale(f.facing, 1);
+    if (oyenBuff) {
+      c.shadowColor = `rgba(255, 115, 0, ${Math.min(1, f.oyenFrenzyTimer * 3)})`;
+      c.shadowBlur = 14;
+    }
     if (f.hitFlash > 0) {
       c.filter = 'brightness(1.9) saturate(0.45)';
-    } else if (f.healTimer > 0) {
-      // Subtle blink once per 1.0s pulse: crimson-red for Lifesteal, soft emerald-green for regular Heal
-      const pulseAge = Math.max(0, HEAL_PULSE_SEC - f.healTimer);
-      if (pulseAge < 0.24) {
-        const blink = Math.sin((pulseAge / 0.24) * Math.PI);
-        const glow = Math.round(2 + blink * 4);
-        const isRed = f.healTone === 'red';
-        const hue = isRed ? -35 : 78;
-        const glowColor = isRed ? 'rgba(255, 77, 109, 0.72)' : 'rgba(77, 230, 141, 0.65)';
-        c.filter = `brightness(${(1.03 + blink * 0.13).toFixed(2)}) sepia(${(blink * (isRed ? 0.34 : 0.2)).toFixed(2)}) hue-rotate(${hue}deg) saturate(${(1.08 + blink * (isRed ? 0.85 : 0.42)).toFixed(2)}) drop-shadow(0 0 ${glow}px ${glowColor})`;
-      }
+    } else if (isRagaAbadi) {
+      const glow = Math.round(8 + 3 * Math.sin(f.animTime * 7));
+      c.filter = 'drop-shadow(0 0 2px #ffdc88) drop-shadow(0 0 ' + glow + 'px #ff3c19)';
+    } else if (isPenjudi) {
+      c.filter = 'drop-shadow(0 0 2px #ffda82) drop-shadow(0 0 7px #d92638)';
+    } else if (f.healTimer > 0 && f.healTone === 'red') {
+      c.filter = 'drop-shadow(0 0 5px #ff4d6d)';
     }
-    if (isKarto) {
-      const cw = img.naturalWidth / 4;
-      const ch = img.naturalHeight / 2;
-      const kFrame =
-        f.state === 'walk'
-          ? Math.floor(f.animTime * 9) % 8
-          : f.state === 'attack' || f.state === 'special' || f.state === 'casting'
-            ? 2
-            : f.state === 'hurt' || f.state === 'knockdown' || f.state === 'ko'
-              ? 5
-              : 0;
-      const ksx = (kFrame % 4) * cw;
-      const ksy = Math.floor(kFrame / 4) * ch;
-      const kDrawW = (drawH * cw) / ch;
-      if (f.state === 'knockdown' || f.state === 'ko') c.rotate(-1.1);
-      c.drawImage(img, ksx, ksy, cw, ch, -kDrawW / 2, -drawH, kDrawW, drawH);
-    } else {
-      c.drawImage(img, sx, sy, 256, 256, -size / 2, -size * 254 / 256, size, size);
-    }
-    const hand = isKarto ? undefined : handPose(f, frame);
+    c.drawImage(img, sx, sy, 256, 256, -size / 2, -size * 254 / 256, size, size);
+    const hand = handPose(f, frame);
     if (hand) {
       c.filter = 'none';
       c.translate(drawH * hand.x, drawH * hand.y);
@@ -741,35 +989,45 @@ export class LittleFighterEngine {
     }
     c.restore();
 
-    if (f.healTimer > 0 && f.healTone !== 'red' && f.state !== 'ko' && f.state !== 'downed') {
-      // Follow each recipient's feet. Keep faces and nameplates clear, even on the cat.
-      const phase = 1 - f.healTimer / HEAL_PULSE_SEC;
-      const diameter = drawH * 0.89;
-      c.save();
-      c.globalAlpha *= 0.88 * Math.min(1, (1 - phase) * 4);
-      this.drawEffect('heal', Math.min(3, Math.floor(phase * 4)), f.x,
-        drawY - diameter * 0.39, diameter, diameter * 0.85);
-      c.restore();
+    if (f.state !== 'ko' && f.state !== 'downed') {
+      if (f.healTimer > 0 && f.healTone !== 'red') {
+        const phase = 1 - f.healTimer / HEAL_PULSE_SEC;
+        for (let i = 0; i < 2; i++) {
+          const t = (phase - i * 0.16) / 0.84;
+          const offset = f.role === 'mpus' ? 0.52 : 0.23;
+          this.drawStatus('heal', f.x + (i ? 1 : -1) * drawH * offset,
+            drawY - drawH * (0.2 + 0.34 * t), f.role === 'mpus' ? 15 : 20, t);
+        }
+      }
+      if (f.oyenFrenzyTimer > 0) {
+        const cycle = (10 - f.oyenFrenzyTimer) % 1.25;
+        const x = f.x - f.facing * drawH * (f.role === 'mpus' ? 0.7 : 0.34);
+        this.drawStatus('haste', x, drawY - drawH * (0.08 + 0.28 * cycle), 23, cycle);
+        this.drawStatus('strike', x, drawY - drawH * (0.08 + 0.28 * cycle) - 23, 24, cycle - 0.18);
+      }
     }
 
-    // Tangled golden-brown root/vine rings around feet while rooted by Mbah Karto's Jerat Akar (5s)!
+    // Tangled roots (Mbah Karto Tanah Leluhur) OR crimson-gold chains (Penjudi Jerat Hutang) around feet!
     if (f.rootTimer > 0 && f.state !== 'ko' && f.state !== 'downed') {
       c.save();
+      const isChain = f.rootStyle === 'chain';
       c.strokeStyle = '#1b1429';
       c.lineWidth = 9;
       c.beginPath();
       c.ellipse(f.x, f.z - 8, drawW * 0.36, 15, 0, 0, Math.PI * 2);
       c.stroke();
-      c.strokeStyle = '#d9a441';
+      c.strokeStyle = isChain ? '#d92638' : '#d9a441';
       c.lineWidth = 5;
+      if (isChain) c.setLineDash([12, 6]);
       c.beginPath();
       c.ellipse(f.x, f.z - 8, drawW * 0.36, 15, 0, 0, Math.PI * 2);
       c.stroke();
-      c.strokeStyle = '#6b4226';
-      c.lineWidth = 4;
+      c.strokeStyle = isChain ? '#ffda82' : '#6b4226';
+      c.lineWidth = isChain ? 3 : 4;
       c.beginPath();
       c.ellipse(f.x, f.z - 22, drawW * 0.28, 11, 0, 0, Math.PI * 2);
       c.stroke();
+      c.setLineDash([]);
       c.restore();
     }
 
@@ -783,7 +1041,9 @@ export class LittleFighterEngine {
         c.translate(side * shift, 0);
       }
       const overhead = frame === Pose.overhead && hand;
-      const labelY = drawY - drawH * (overhead ? 1.24 : frame === Pose.floor ? 0.58 : 1) - 10;
+      const tallPose = f.role === 'mpus' || (isKarto && frame === 26);
+      const labelScale = overhead ? 1.24 : frame === Pose.floor ? 0.58 : tallPose ? 1.14 : 1;
+      const labelY = drawY - drawH * labelScale - 14;
       const barW = f.isBoss ? 120 : 88;
       const barH = 9;
       c.fillStyle = f.immortal ? '#ffda82' : '#1b1429';
@@ -796,8 +1056,11 @@ export class LittleFighterEngine {
         : f.hp / f.maxHp;
       c.fillRect(f.x - barW / 2, labelY, barW * fillRatio, barH);
 
-      const isNamedSupport = f.role === 'darmi' || f.role === 'laras' || f.role === 'mpus' || f.role === 'karto';
+      const isNamedSupport =
+        f.role === 'darmi' || f.role === 'laras' || f.role === 'mpus' || f.role === 'karto' || f.role === 'bandit' || f.role === 'penjudi';
+      const speaking = this.battle.speech?.speaker === f;
       const showPill =
+        speaking ||
         f.isBoss ||
         f.isViewer ||
         f.isElite ||
@@ -807,7 +1070,16 @@ export class LittleFighterEngine {
         f.rootTimer > 0;
 
       if (showPill) {
-        const crownPrefix = isSultan || isTopDonor ? '👑 ' : '';
+        const crownPrefix =
+          isPenjudi
+            ? '🎲 '
+            : isSultan || isTopDonor
+              ? '👑 '
+              : recognition === 'spotlight'
+                ? '🌟 '
+                : recognition === 'supporter'
+                  ? '🏅 '
+                  : '';
         const stunStep = Math.max(0.2, Math.ceil(f.stateTimer * 5) / 5);
         const stunLabel = Number.isInteger(stunStep) ? String(stunStep) : stunStep.toFixed(1).replace('.', ',');
         const rootStep = Math.max(0.2, Math.ceil(f.rootTimer * 5) / 5);
@@ -822,7 +1094,7 @@ export class LittleFighterEngine {
                 ? `🪢 IKAT ${rootLabel}`
                 : isRagaAbadi
                   ? `🛡️ ${baseName} (${Math.ceil(f.ragaAbadiTimer)})`
-                  : isSultan
+                  : f.sultanTimer > 0
                     ? `👑 ${baseName} (${Math.ceil(f.sultanTimer)})`
                     : crownPrefix + baseName;
         c.font = `800 ${f.isBoss ? 23 : 19}px Arial, sans-serif`;
@@ -831,16 +1103,32 @@ export class LittleFighterEngine {
         const pillW = Math.min(250, tw + 20);
         c.fillStyle = f.state === 'downed'
           ? 'rgba(55, 36, 18, 0.92)'
-          : f.isElite
-            ? 'rgba(130, 82, 10, 0.92)'
-            : f.team === 'joko'
-              ? 'rgba(18, 66, 94, 0.88)'
-              : 'rgba(104, 22, 32, 0.88)';
+          : isPenjudi
+            ? 'rgba(128, 24, 34, 0.95)'
+            : f.isElite || recognition === 'spotlight' || recognition === 'sultan'
+              ? 'rgba(130, 82, 10, 0.92)'
+              : f.team === 'joko'
+                ? 'rgba(18, 66, 94, 0.88)'
+                : 'rgba(104, 22, 32, 0.88)';
         c.beginPath();
         c.roundRect(f.x - pillW / 2, labelY - 32, pillW, 26, 8);
         c.fill();
-        c.fillStyle = f.state === 'downed' || f.isElite ? '#ffe380' : '#fff8e5';
+        c.fillStyle = f.state === 'downed' || f.isElite || isPenjudi || recognition === 'spotlight' || recognition === 'sultan' ? '#ffe380' : '#fff8e5';
         c.fillText(displayName, f.x, labelY - 12, 232);
+
+        // Show gift sponsor username directly above Oyen / Mbah Karto / Bandit / Penjudi!
+        if (f.sponsorName) {
+          const sponsorText = `🎁 ${f.sponsorName}`;
+          c.font = '800 17px Arial, sans-serif';
+          c.textAlign = 'center';
+          const sw = Math.min(240, c.measureText(sponsorText).width + 16);
+          c.fillStyle = 'rgba(20, 14, 34, 0.88)';
+          c.beginPath();
+          c.roundRect(f.x - sw / 2, labelY - 56, sw, 22, 6);
+          c.fill();
+          c.fillStyle = '#ffda82';
+          c.fillText(sponsorText, f.x, labelY - 40, 224);
+        }
       }
 
       // Durability pips when holding a weapon/throwable
@@ -855,18 +1143,29 @@ export class LittleFighterEngine {
         }
       }
 
-      if (f.shoutTimer > 0 && f.shoutText) {
-        c.font = '800 20px Arial, sans-serif';
-        const sw = Math.min(260, c.measureText(f.shoutText).width + 24);
-        c.fillStyle = 'rgba(255, 248, 229, 0.95)';
-        c.beginPath();
-        c.roundRect(f.x - sw / 2, labelY - 70, sw, 30, 10);
-        c.fill();
-        c.fillStyle = '#1b1429';
-        c.fillText(f.shoutText, f.x, labelY - 48, 240);
-      }
+      if (this.battle.speech) this.labels.push({ fighter: f, top: labelY - (showPill ? (f.sponsorName ? 58 : 32) : 2) });
     }
 
+    c.restore();
+  }
+
+  private drawStatus(icon: 'heal' | 'strike' | 'haste', x: number, y: number, size: number, t: number): void {
+    if (t <= 0 || t >= 1) return;
+    const c = this.ctx;
+    const sheet = this.images[props.status];
+    if (!sheet?.naturalWidth) return;
+    const frame = icon === 'heal' ? 0 : icon === 'strike' ? 1 : 2;
+    const pulse = Math.sin(t * Math.PI);
+    const half = Math.round(size * (0.4 + 0.1 * pulse));
+    c.save();
+    c.translate(Math.round(x), Math.round(y));
+    c.globalAlpha *= Math.min(1, pulse * 2);
+    c.imageSmoothingEnabled = false;
+    c.drawImage(sheet, frame * 64, 0, 64, 64, -half, -half, half * 2, half * 2);
+    c.globalAlpha *= Math.sin(t * Math.PI * 2) ** 2;
+    c.fillStyle = '#fffde0';
+    c.fillRect(3, -7, 8, 2);
+    c.fillRect(6, -10, 2, 8);
     c.restore();
   }
 
@@ -883,9 +1182,7 @@ export class LittleFighterEngine {
     c.beginPath();
     c.arc(0, 0, TIRTA_RADIUS, 0, Math.PI * 2);
     c.fill();
-    c.strokeStyle = `rgba(105, 241, 255, ${0.5 + 0.16 * Math.sin(this.battle.elapsed * 5)})`;
-    c.lineWidth = 3;
-    c.stroke();
+    c.globalAlpha *= 0.3;
     this.drawEffect('water', Math.floor(this.battle.elapsed * 8) % 4, 0, -25, TIRTA_RADIUS * 2.25, TIRTA_RADIUS * 2);
     c.restore();
   }
@@ -952,7 +1249,7 @@ export class LittleFighterEngine {
     c.textAlign = 'center';
     c.font = '900 29px Arial, sans-serif';
     c.fillStyle = '#ffda82';
-    c.fillText(`LITTLE FIGHTER • PASAR SOLO (RONDE ${b.wave})`, 540, 56);
+    c.fillText(`${ARENA_TITLE.series.toUpperCase()}  •  ${ARENA_TITLE.act}  •  RONDE ${b.wave}`, 540, 56, 990);
 
     c.font = '900 32px Arial, sans-serif';
     c.fillStyle = '#fff8e5';
@@ -973,11 +1270,17 @@ export class LittleFighterEngine {
       gate_hit: '⚔️ FOKUS: GERBANG PASAR DIGEMPUR',
       spawn: '👤 FOKUS: PENONTON BARU MASUK',
       joko_fight: '📷 FOKUS: JOKO BERTARUNG',
-      sura_fight: '📷 FOKUS: BANG SURA BERTARUNG',
+      sura_fight: '📷 FOKUS: SURA BERTARUNG',
     };
     c.font = '800 19px Arial, sans-serif';
     c.fillStyle = b.cameraReason === 'manual' ? '#63e6ff' : '#ffda82cc';
     c.fillText(`${reasonLabel[b.cameraReason]}  •  Geser map di atas untuk intip arena`, 540, 214);
+
+    // Compact Gift Legend Card on top-right (hidden while right-side Sura cutin is active)
+    if (!b.activeCutin || b.activeCutin.team === 'joko') {
+      this.drawGiftLegend();
+    }
+    this.drawSummonQueueIndicator();
 
     // Round / Victory Banner
     if (b.bannerTimer > 0 && b.bannerText) {
@@ -1058,7 +1361,7 @@ export class LittleFighterEngine {
     c.fillStyle = '#ff5252';
     c.fillRect(x + w - 22, y + 7, 14, h - 14);
 
-    // Fighter dots (Joko & Bang Sura bigger!)
+    // Fighter dots (Joko & Sura bigger!)
     for (const f of b.fighters) {
       if (f.state === 'ko') continue;
       const fx = x + (f.x / ARENA.worldWidth) * w;
@@ -1079,6 +1382,127 @@ export class LittleFighterEngine {
     c.restore();
   }
 
+  private drawSummonQueueIndicator(): void {
+    const b = this.battle;
+    const entries: Array<{ label: string; sponsor: string; extra: number; team: 'joko' | 'sura' }> = [];
+    const meta: Array<['mpus' | 'karto' | 'bandit' | 'penjudi', string, 'joko' | 'sura']> = [
+      ['mpus', 'OYEN', 'joko'],
+      ['karto', 'KARTO', 'joko'],
+      ['bandit', 'BANDIT', 'sura'],
+      ['penjudi', 'PENJUDI', 'sura'],
+    ];
+    for (const [role, label, team] of meta) {
+      const q = b.summonQueues[role];
+      if (q.length > 0) {
+        entries.push({ label, sponsor: q[0].sponsorName, extra: q.length - 1, team });
+      }
+    }
+    if (!entries.length) return;
+    if (b.activeCutin?.team === 'joko') return; // Avoid overlapping left-side cut-in
+
+    const c = this.ctx;
+    const x = 22;
+    const y = 236;
+    const w = 315;
+    const h = 34 + entries.length * 28;
+    c.save();
+    c.fillStyle = 'rgba(18, 13, 32, 0.84)';
+    c.strokeStyle = 'rgba(255, 218, 130, 0.65)';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.roundRect(x, y, w, h, 12);
+    c.fill();
+    c.stroke();
+
+    c.textAlign = 'left';
+    c.font = '900 15px Arial, sans-serif';
+    c.fillStyle = '#ffda82';
+    c.fillText('⏳ ANTREAN SUMMON BERIKUTNYA', x + 12, y + 22);
+
+    entries.forEach((e, idx) => {
+      const ry = y + 48 + idx * 28;
+      c.font = '800 15px Arial, sans-serif';
+      c.fillStyle = e.team === 'joko' ? '#6de9b1' : '#ff9494';
+      const suffix = e.extra > 0 ? ` (+${e.extra})` : '';
+      c.fillText(`${e.label}: ${e.sponsor}${suffix}`, x + 12, ry, w - 24);
+    });
+    c.restore();
+  }
+
+  private drawGiftLegend(): void {
+    const c = this.ctx;
+    const x = 772;
+    const y = 236;
+    const w = 286;
+    const rows: Array<[string, string, string]> = [
+      ['🌹 Rose (1)', '+Pasukan', '#8deaff'],
+      ['❤️ Heart Me (1)', 'Pulih Markas', '#ff85b3'],
+      ['🥀 Rosa / I❤U (10)', '+3 Pasukan', '#ffda82'],
+      ['🍩 Doughnut (30)', 'Oyen / Bandit', '#ffae42'],
+      ['🎲 60 Poin / 🤠 99', 'Karto / Penjudi', '#ff9494'],
+    ];
+    const h = 36 + rows.length * 30;
+    c.save();
+    c.fillStyle = 'rgba(18, 13, 32, 0.80)';
+    c.strokeStyle = 'rgba(255, 218, 130, 0.55)';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.roundRect(x, y, w, h, 12);
+    c.fill();
+    c.stroke();
+
+    c.textAlign = 'center';
+    c.font = '900 16px Arial, sans-serif';
+    c.fillStyle = '#ffda82';
+    c.fillText('PAPAN GIFT PASAR SOLO', x + w / 2, y + 23);
+
+    rows.forEach(([gift, effect, color], idx) => {
+      const ry = y + 50 + idx * 30;
+      c.textAlign = 'left';
+      c.font = '800 15px Arial, sans-serif';
+      c.fillStyle = '#fff8e5';
+      c.fillText(gift, x + 12, ry, 146);
+      c.textAlign = 'right';
+      c.fillStyle = color;
+      c.fillText(effect, x + w - 12, ry, 122);
+    });
+    c.restore();
+  }
+
+  private drawGiftMeterBar(x: number, y: number, w: number, team: 'joko' | 'sura'): void {
+    const c = this.ctx;
+    const meter = this.battle.giftMeters[team];
+    const isJoko = team === 'joko';
+    const accent = isJoko ? '#4de68d' : '#ff6b6b';
+    const title = isJoko ? 'GOTONG ROYONG JOKO' : 'GOTONG ROYONG SURA';
+    const statusText =
+      meter.cooldownTimer > 0
+        ? `JEDA ${Math.ceil(meter.cooldownTimer)}d${meter.pendingPoints > 0 ? ` • ${meter.pendingPoints >= 60 ? 'PENUH' : '+' + meter.pendingPoints}` : ''}`
+        : `${meter.points}/60`;
+
+    c.save();
+    c.font = '800 18px Arial, sans-serif';
+    c.textAlign = 'left';
+    c.fillStyle = accent;
+    c.fillText(title, x, y);
+    c.textAlign = 'right';
+    c.fillStyle = meter.cooldownTimer > 0 ? '#ffda82' : '#fff8e5';
+    c.fillText(statusText, x + w, y);
+
+    c.fillStyle = '#140f24';
+    c.fillRect(x, y + 7, w, 14);
+    const fillRatio = meter.cooldownTimer > 0 ? meter.pendingPoints / 60 : meter.points / 60;
+    c.fillStyle = meter.cooldownTimer > 0 ? '#ffda82' : accent;
+    c.fillRect(x, y + 7, w * Math.max(0, Math.min(1, fillRatio)), 14);
+
+    // Milestone ticks at 10, 20, 30 out of 60
+    c.fillStyle = 'rgba(18, 12, 30, 0.85)';
+    for (const mark of [10, 20, 30]) {
+      c.fillRect(x + (w * mark) / 60 - 1, y + 7, 2, 14);
+    }
+    c.restore();
+  }
+
   private drawBottomPanel(): void {
     const c = this.ctx;
     const b = this.battle;
@@ -1088,17 +1512,21 @@ export class LittleFighterEngine {
     c.strokeStyle = '#ffda82';
     c.lineWidth = 3;
     c.beginPath();
-    c.roundRect(36, 1345, 1008, 122, 18);
+    c.roundRect(36, 1326, 1008, 146, 18);
     c.fill();
     c.stroke();
 
+    // Dual Symmetric Gotong Royong 0-60 Meters
+    this.drawGiftMeterBar(62, 1358, 452, 'joko');
+    this.drawGiftMeterBar(566, 1358, 452, 'sura');
+
     c.textAlign = 'center';
-    c.font = '900 30px Arial, sans-serif';
+    c.font = '900 24px Arial, sans-serif';
     c.fillStyle = '#ffda82';
-    c.fillText('KETIK "JOKO" = PEDAGANG SOLO  •  KETIK "PREMAN" = KUBU SURA!', 540, 1390, 960);
-    c.font = '800 22px Arial, sans-serif';
-    c.fillStyle = '#fff8e5';
-    c.fillText('🌹 Rose = ELITE  •  🍩 Donut = Pasukan + Repair  •  🎩 50+ = Revive/Jurus  •  🌌 300+ = SULTAN!', 540, 1436, 975);
+    c.fillText('Ketik JOKO atau PREMAN • Semua gift bantu kubumu • 30 Oyen/Bandit • 60 Karto/Penjudi', 540, 1418, 972);
+    c.font = '700 19px Arial, sans-serif';
+    c.fillStyle = '#e5dcf4';
+    c.fillText('🌹 Rose +Pasukan  •  ❤️ Heart Me Pulih Markas  •  🥀 Rosa +3 Pasukan  •  🍩 30 Summon  •  🤠 99 Paket', 540, 1452, 972);
 
     // Top 3 Sultan Donatur Leaderboard bar (flexing!)
     const topDonors = b.getTopDonors(3);
